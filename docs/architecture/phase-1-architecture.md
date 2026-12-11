@@ -404,7 +404,33 @@ correction).
 |---|---|
 | B2B (incl. RCM, SEZ with/without payment, deemed export), B2CL, B2CS, CDNR, CDNUR, EXP (WPAY/WOPAY), NIL/Exempt/Non-GST, HSN summary, Documents issued | Amendments (B2BA, B2CLA, B2CSA, CDNRA, CDNURA, EXPA), Advances (AT/ATADJ + amendments), ECO tables 14/15, GSTR-1A, IFF-specific flows (if QRMP clients exist, IFF is likely needed soon — see Q4) |
 
-No GST portal login, credential storage, scraping or API filing — ever, per brief.
+No portal login, credential storage or scraping. Filing through the GST portal API is a **possible future
+channel** (owner decision, 2026-12-11), not v1 scope. See §7.5.
+
+### 7.5 Adapters: other return formats and filing channels
+
+Two small seams, each with one implementation in v1:
+
+```
+approved invoices --(classify, M4)--> Gstr1Return (format-neutral: Decimal, date, enums)
+                                          |
+                                ReturnFormat adapter          <- one per (return type, official schema version)
+                                          |                      v1: gstr1-offline-json GST3.2.4
+                                   RenderedFile(s)
+                                          |
+                                 FilingChannel                <- v1: manual download only
+```
+
+- **`ReturnFormat`**: `id`, `supports(period)`, `render(model) -> files`, `validate(files) -> issues`. The
+  registry picks the adapter by return type and period. New formats (GSTR-1A, IFF, a newer offline-tool
+  version, the portal API "save" payload) are new adapters over the same model. Domain and validation code
+  don't change.
+- **`FilingChannel`** (documented now, **not built**): `ManualDownload` in v1. A future `GspApiChannel` would
+  submit through a licensed **GST Suvidha Provider**, because GSTN's API is only open to third parties that
+  way. It also needs per-taxpayer OTP authorisation and short-lived auth tokens, and must store no portal
+  passwords. That gets its own security design, audit events and explicit filer consent when it's taken up.
+  The offline JSON and the API save payload share most section structures, so the model and most mapping
+  carry over.
 
 ---
 

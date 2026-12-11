@@ -20,3 +20,6 @@ dist/
 /data/
 /uploads/
 *.local.*
+# tooling
+.coverage
+htmlcov/
