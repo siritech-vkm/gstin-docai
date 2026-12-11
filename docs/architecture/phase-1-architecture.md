@@ -512,11 +512,10 @@ prices with the AWS pricing calculator before quoting the firm — these are est
 | 6 | Frontend | Simpler is better | Vite + React SPA (C2). |
 | 7 | Amendments in v1 | Unknown, to be asked | Deferred unless the CA says they are frequent. |
 | 8 | MFA | Decided by us: **TOTP mandatory for Admin and Reviewer**, optional for others | Built in M2. |
+| 9 | AWS account | **The CA firm owns the AWS account for now.** The SaaS option stays open | All infrastructure is Terraform modules parameterised by account, region and tenant, with no account ids or names hard-coded. The app never assumes a single firm (firm_id plus RLS everywhere). If this becomes a multi-firm product later, there are two routes: (a) one vendor-run account hosting many firms, which means migrating this firm's data under a data processing agreement, or (b) one deployment per firm in each firm's own account. Both work with the current design. The firm's IAM should give us a scoped deploy role, not root or personal credentials. |
 | 10 | Repo visibility | Stays public (owner decision) | No client data, real invoices or secrets are ever committed. CI secret scanning is added in M2. |
 
 ### 12.2 Still open
 
-- **Q9: AWS account ownership** (the firm's account or ours). Not needed until M6, but it affects data ownership
-  and the later SaaS story.
 - **CA questions** in `docs/questions-to-ca.md`. None of them block M1 or M2. Answers to the e-invoicing,
   QRMP and sample-document questions are needed before M3 and M5.

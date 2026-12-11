@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>gstin-docai extraction pipeline</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .d{fill:#f8fafc;stroke:#94a3b8;stroke-width:1.5}
+      .det{fill:#f0fdf4;stroke:#16a34a;stroke-width:1.5}
+      .ai{fill:#eff6ff;stroke:#2563eb;stroke-width:1.5}
+      .q{fill:#fff;stroke:#475569;stroke-width:1.5}
+      .rv{fill:#fffbeb;stroke:#d97706;stroke-width:1.5}
+      .t{font-size:14px;font-weight:600;fill:#0f172a}
+      .s{font-size:12px;fill:#475569}
+      .l{font-size:11px;fill:#334155}
+      .ar{fill:none;stroke:#475569;stroke-width:1.4;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1000" height="480" fill="#ffffff"/>
+  <text x="20" y="32" font-size="18" font-weight="700" fill="#0f172a">Extraction pipeline — deterministic first, one LLM call, never trusted blindly</text>
+
+  <rect class="d" x="20" y="70" width="170" height="90" rx="8"/>
+  <text class="t" x="34" y="94">1 · Intake</text>
+  <text class="s" x="34" y="114">magic-byte type check</text>
+  <text class="s" x="34" y="130">size + zip-bomb limits</text>
+  <text class="s" x="34" y="146">SHA-256 · ClamAV</text>
+
+  <rect class="d" x="220" y="70" width="170" height="90" rx="8"/>
+  <text class="t" x="234" y="94">2 · Pages</text>
+  <text class="s" x="234" y="114">PyMuPDF render → PNG</text>
+  <text class="s" x="234" y="130">detect text layer</text>
+  <text class="s" x="234" y="146">for preview + vision</text>
+
+  <rect class="det" x="420" y="70" width="170" height="90" rx="8"/>
+  <text class="t" x="434" y="94">3 · E-invoice QR</text>
+  <text class="s" x="434" y="114">decode signed QR</text>
+  <text class="s" x="434" y="130">GSTINs, no., date,</text>
+  <text class="s" x="434" y="146">value, IRN = ground truth</text>
+
+  <polygon class="q" points="705,70 790,115 705,160 620,115"/>
+  <text class="t" x="705" y="112" text-anchor="middle">text layer?</text>
+  <text class="s" x="705" y="128" text-anchor="middle">per page</text>
+
+  <rect class="ai" x="820" y="40" width="160" height="70" rx="8"/>
+  <text class="t" x="834" y="64">4a · Text LLM</text>
+  <text class="s" x="834" y="84">cheap tier</text>
+  <text class="s" x="834" y="100">page text → schema</text>
+
+  <rect class="ai" x="820" y="130" width="160" height="70" rx="8"/>
+  <text class="t" x="834" y="154">4b · Vision LLM</text>
+  <text class="s" x="834" y="174">scans + photos</text>
+  <text class="s" x="834" y="190">page images → schema</text>
+
+  <rect class="det" x="620" y="260" width="250" height="100" rx="8"/>
+  <text class="t" x="634" y="284">5 · Deterministic post-checks</text>
+  <text class="s" x="634" y="304">JSON-schema validation</text>
+  <text class="s" x="634" y="320">line × rate = tax · Σ lines = header</text>
+  <text class="s" x="634" y="336">LLM output vs QR fields</text>
+  <text class="s" x="634" y="352">nulls stay null — never inferred</text>
+
+  <rect class="ai" x="620" y="390" width="250" height="60" rx="8"/>
+  <text class="t" x="634" y="414">Escalate once</text>
+  <text class="s" x="634" y="434">stronger model, if schema/arithmetic failed</text>
+
+  <rect class="det" x="20" y="250" width="250" height="60" rx="8"/>
+  <text class="t" x="34" y="274">6 · Classify + GST rules</text>
+  <text class="s" x="34" y="294">→ ready</text>
+
+  <rect class="rv" x="20" y="330" width="250" height="60" rx="8"/>
+  <text class="t" x="34" y="354">needs_review</text>
+  <text class="s" x="34" y="374">field flags + evidence for the preparer</text>
+
+  <path class="ar" d="M190,115 L218,115"/>
+  <path class="ar" d="M390,115 L418,115"/>
+  <path class="ar" d="M590,115 L618,115"/>
+  <path class="ar" d="M790,115 L805,115 L805,75 L818,75"/><text class="l" x="770" y="68">yes</text>
+  <path class="ar" d="M790,115 L805,115 L805,165 L818,165"/><text class="l" x="770" y="178">no</text>
+  <path class="ar" d="M980,75 L992,75 L992,230 L760,230 L760,258"/>
+  <path class="ar" d="M900,200 L900,230 L745,230 L745,258"/>
+  <path class="ar" d="M700,360 L700,388"/><text class="l" x="706" y="378">fail</text>
+  <path class="ar" d="M870,420 L905,420 L905,320 L872,320"/><text class="l" x="910" y="374">re-check</text>
+  <path class="ar" d="M620,280 L272,280"/><text class="l" x="440" y="274" text-anchor="middle">pass</text>
+  <path class="ar" d="M620,420 L272,365"/><text class="l" x="300" y="400">still failing, or rule error / low confidence</text>
+  <text class="s" x="20" y="472">Every attempt is stored immutably (raw output, model, prompt + schema version, tokens, cost). Corrections are logged per field.</text>
+</svg>

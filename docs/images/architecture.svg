@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="1000" height="600" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>gstin-docai system architecture</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#94a3b8;stroke-width:1.5;rx:8}
+      .core{fill:#eff6ff;stroke:#2563eb;stroke-width:1.5}
+      .data{fill:#f0fdf4;stroke:#16a34a;stroke-width:1.5}
+      .ext{fill:#fffbeb;stroke:#d97706;stroke-width:1.5}
+      .grp{fill:none;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:6 4}
+      .t{font-size:14px;font-weight:600;fill:#0f172a}
+      .s{font-size:12px;fill:#475569}
+      .g{font-size:12px;font-weight:600;fill:#64748b;letter-spacing:.04em}
+      .l{font-size:11px;fill:#334155}
+      .ar{fill:none;stroke:#475569;stroke-width:1.4;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1000" height="600" fill="#ffffff"/>
+  <text x="20" y="34" font-size="18" font-weight="700" fill="#0f172a">gstin-docai — system architecture (v1, single firm, multi-tenant ready)</text>
+
+  <!-- left column -->
+  <rect class="box" x="20" y="240" width="170" height="80" rx="8"/>
+  <text class="t" x="105" y="272" text-anchor="middle">CA staff browser</text>
+  <text class="s" x="105" y="292" text-anchor="middle">React SPA (Vite, TS)</text>
+  <text class="s" x="105" y="308" text-anchor="middle">cookie session + CSRF</text>
+
+  <rect class="ext" x="20" y="400" width="170" height="60" rx="8"/>
+  <text class="t" x="105" y="426" text-anchor="middle">GST Offline Tool</text>
+  <text class="s" x="105" y="444" text-anchor="middle">Windows, firm employee</text>
+
+  <rect class="ext" x="20" y="500" width="170" height="50" rx="8"/>
+  <text class="t" x="105" y="530" text-anchor="middle">GST portal</text>
+
+  <!-- EC2 group -->
+  <rect class="grp" x="225" y="60" width="320" height="480" rx="10"/>
+  <text class="g" x="240" y="82">EC2 · DOCKER COMPOSE</text>
+
+  <rect class="core" x="245" y="100" width="280" height="60" rx="8"/>
+  <text class="t" x="385" y="126" text-anchor="middle">Caddy</text>
+  <text class="s" x="385" y="144" text-anchor="middle">TLS · serves SPA · proxies /api</text>
+
+  <rect class="core" x="245" y="200" width="280" height="70" rx="8"/>
+  <text class="t" x="385" y="226" text-anchor="middle">API — FastAPI</text>
+  <text class="s" x="385" y="244" text-anchor="middle">auth · RBAC · tenancy · review</text>
+  <text class="s" x="385" y="260" text-anchor="middle">approvals · GSTR-1 compiler · reports</text>
+
+  <rect class="core" x="245" y="320" width="280" height="70" rx="8"/>
+  <text class="t" x="385" y="346" text-anchor="middle">Worker × N (same codebase)</text>
+  <text class="s" x="385" y="364" text-anchor="middle">scan · split · QR · LLM extraction</text>
+  <text class="s" x="385" y="380" text-anchor="middle">classification · validation</text>
+
+  <rect class="box" x="245" y="440" width="280" height="56" rx="8"/>
+  <text class="t" x="385" y="465" text-anchor="middle">ClamAV daemon</text>
+  <text class="s" x="385" y="483" text-anchor="middle">malware scan of every upload</text>
+
+  <!-- AWS group -->
+  <rect class="grp" x="580" y="60" width="200" height="440" rx="10"/>
+  <text class="g" x="595" y="82">AWS ap-south-1 (Mumbai)</text>
+
+  <rect class="data" x="600" y="100" width="160" height="70" rx="8"/>
+  <text class="t" x="680" y="126" text-anchor="middle">RDS Postgres</text>
+  <text class="s" x="680" y="144" text-anchor="middle">data · job queue</text>
+  <text class="s" x="680" y="160" text-anchor="middle">sessions · audit · RLS</text>
+
+  <rect class="data" x="600" y="200" width="160" height="70" rx="8"/>
+  <text class="t" x="680" y="226" text-anchor="middle">S3 (private)</text>
+  <text class="s" x="680" y="244" text-anchor="middle">originals · page images</text>
+  <text class="s" x="680" y="260" text-anchor="middle">outputs · SSE-KMS</text>
+
+  <rect class="box" x="600" y="320" width="160" height="56" rx="8"/>
+  <text class="t" x="680" y="345" text-anchor="middle">Secrets Manager</text>
+  <text class="s" x="680" y="362" text-anchor="middle">injected at boot</text>
+
+  <rect class="box" x="600" y="410" width="160" height="56" rx="8"/>
+  <text class="t" x="680" y="435" text-anchor="middle">CloudWatch</text>
+  <text class="s" x="680" y="452" text-anchor="middle">logs · alarms (no PII)</text>
+
+  <!-- external LLM -->
+  <rect class="ext" x="810" y="320" width="170" height="70" rx="8"/>
+  <text class="t" x="895" y="346" text-anchor="middle">LLM provider</text>
+  <text class="s" x="895" y="364" text-anchor="middle">Claude API (default)</text>
+  <text class="s" x="895" y="380" text-anchor="middle">Bedrock · pluggable</text>
+
+  <!-- arrows -->
+  <path class="ar" d="M190,270 C215,270 215,130 243,130"/>
+  <text class="l" x="196" y="200">HTTPS</text>
+  <path class="ar" d="M385,160 L385,198"/>
+  <path class="ar" d="M525,220 L598,140"/>
+  <text class="l" x="548" y="196">SQL</text>
+  <path class="ar" d="M525,250 L598,240"/>
+  <text class="l" x="540" y="270">objects</text>
+  <path class="ar" d="M525,335 L598,162"/>
+  <path class="ar" d="M525,370 L598,262"/>
+  
+  <path class="ar" d="M385,390 L385,438"/>
+  <path class="ar" d="M525,385 L560,385 L560,525 L895,525 L895,392"/>
+  <text class="l" x="700" y="518">structured extraction (schema-only, no tools)</text>
+  <path class="ar" d="M105,320 L105,398"/>
+  <text class="l" x="112" y="364">download JSON / Excel</text>
+  <path class="ar" d="M105,460 L105,498"/>
+  <text class="l" x="112" y="484">manual upload</text>
+
+  <!-- legend -->
+  <rect class="core" x="810" y="100" width="14" height="14"/><text class="s" x="832" y="112">application</text>
+  <rect class="data" x="810" y="124" width="14" height="14"/><text class="s" x="832" y="136">state (backed up)</text>
+  <rect class="ext" x="810" y="148" width="14" height="14"/><text class="s" x="832" y="160">external</text>
+  <text class="s" x="810" y="194">No portal login or</text>
+  <text class="s" x="810" y="210">credential storage —</text>
+  <text class="s" x="810" y="226">filing stays manual.</text>
+</svg>

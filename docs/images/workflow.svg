@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 330" width="1000" height="330" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>gstin-docai GSTR-1 workflow</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .u{fill:#eff6ff;stroke:#2563eb;stroke-width:1.5}
+      .sy{fill:#f8fafc;stroke:#94a3b8;stroke-width:1.5}
+      .gate{fill:#fffbeb;stroke:#d97706;stroke-width:2}
+      .ex{fill:#f0fdf4;stroke:#16a34a;stroke-width:1.5}
+      .n{font-size:12px;font-weight:700;fill:#64748b}
+      .t{font-size:14px;font-weight:600;fill:#0f172a}
+      .s{font-size:12px;fill:#475569}
+      .ar{fill:none;stroke:#475569;stroke-width:1.4;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1000" height="330" fill="#ffffff"/>
+  <text x="20" y="32" font-size="18" font-weight="700" fill="#0f172a">GSTR-1 workflow</text>
+
+  <!-- row 1 -->
+  <rect class="u" x="20" y="60" width="210" height="80" rx="8"/>
+  <text class="n" x="34" y="80">1 · PREPARER</text>
+  <text class="t" x="34" y="102">Select client, GSTIN,</text>
+  <text class="t" x="34" y="120">return period</text>
+
+  <rect class="u" x="265" y="60" width="210" height="80" rx="8"/>
+  <text class="n" x="279" y="80">2 · PREPARER</text>
+  <text class="t" x="279" y="102">Upload PDFs, images, ZIP</text>
+  <text class="s" x="279" y="122">checksum dedupe · malware scan</text>
+
+  <rect class="sy" x="510" y="60" width="210" height="80" rx="8"/>
+  <text class="n" x="524" y="80">3 · SYSTEM (background)</text>
+  <text class="t" x="524" y="102">Extract invoices</text>
+  <text class="s" x="524" y="122">QR → text LLM → vision LLM</text>
+
+  <rect class="sy" x="755" y="60" width="225" height="80" rx="8"/>
+  <text class="n" x="769" y="80">4 · SYSTEM (deterministic)</text>
+  <text class="t" x="769" y="102">Classify + validate</text>
+  <text class="s" x="769" y="122">errors · warnings · recommendations</text>
+
+  <!-- row 2 -->
+  <rect class="u" x="755" y="200" width="225" height="90" rx="8"/>
+  <text class="n" x="769" y="220">5 · PREPARER</text>
+  <text class="t" x="769" y="242">Fix exceptions beside</text>
+  <text class="t" x="769" y="260">the original document</text>
+  <text class="s" x="769" y="279">every edit logged · bulk-verify clean</text>
+
+  <rect class="gate" x="510" y="200" width="210" height="90" rx="8"/>
+  <text class="n" x="524" y="220">6 · REVIEWER (≠ preparer)</text>
+  <text class="t" x="524" y="242">Approve the return</text>
+  <text class="s" x="524" y="262">mandatory gate · snapshot-hashed</text>
+  <text class="s" x="524" y="279">any later edit voids approval</text>
+
+  <rect class="sy" x="265" y="200" width="210" height="90" rx="8"/>
+  <text class="n" x="279" y="220">7 · SYSTEM</text>
+  <text class="t" x="279" y="242">Generate GSTR-1 JSON</text>
+  <text class="s" x="279" y="262">+ offline-tool Excel, review</text>
+  <text class="s" x="279" y="279">and exception reports</text>
+
+  <rect class="ex" x="20" y="200" width="210" height="90" rx="8"/>
+  <text class="n" x="34" y="220">8 · FIRM EMPLOYEE</text>
+  <text class="t" x="34" y="242">Upload via GST offline</text>
+  <text class="t" x="34" y="260">tool → GST portal</text>
+  <text class="s" x="34" y="279">manual, outside this app</text>
+
+  <path class="ar" d="M230,100 L263,100"/>
+  <path class="ar" d="M475,100 L508,100"/>
+  <path class="ar" d="M720,100 L753,100"/>
+  <path class="ar" d="M867,140 L867,198"/>
+  <path class="ar" d="M755,245 L722,245"/>
+  <path class="ar" d="M510,245 L477,245"/>
+  <path class="ar" d="M265,245 L232,245"/>
+  <path fill="none" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#a)" d="M615,290 L615,312 L900,312 L900,292"/>
+  <text x="640" y="326" font-size="11" fill="#92400e">reject → back to preparer with comments</text>
+</svg>
