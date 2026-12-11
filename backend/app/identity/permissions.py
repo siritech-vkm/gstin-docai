@@ -1,0 +1,24 @@
+"""Role → permission matrix. The backend is the only place permissions are enforced."""
+
+from enum import StrEnum
+
+from app.identity.models import Role
+
+
+class Perm(StrEnum):
+    READ = "read"  # read firm business data (clients, registrations, periods)
+    CLIENTS_WRITE = "clients.write"
+    USERS_MANAGE = "users.manage"
+    AUDIT_READ = "audit.read"
+
+
+ROLE_PERMS: dict[Role, frozenset[Perm]] = {
+    Role.ADMIN: frozenset(Perm),
+    Role.PREPARER: frozenset({Perm.READ, Perm.CLIENTS_WRITE}),
+    Role.REVIEWER: frozenset({Perm.READ}),
+    Role.AUDITOR: frozenset({Perm.READ, Perm.AUDIT_READ}),
+}
+
+
+def perms_for(role: str) -> frozenset[Perm]:
+    return ROLE_PERMS[Role(role)]
