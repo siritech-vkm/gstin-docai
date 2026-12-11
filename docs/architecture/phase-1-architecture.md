@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft — awaiting approval** |
+| Status | **Approved with decisions recorded in §12 (2026-12-11)** |
 | Date | 2026-12-11 |
 | Scope | Single CA firm (Bangalore), multi-tenant-ready |
 | Volume | ~2,000 docs/month, peak ~10 docs/min, 8–10 users, 3–5 concurrent |
@@ -19,9 +19,9 @@ These are made in the spirit of "minimal for one firm, extensible to SaaS". Each
 | # | Brief says | Proposal | Why |
 |---|---|---|---|
 | C1 | AWS SQS queue | **Postgres-backed job queue** (`SELECT … FOR UPDATE SKIP LOCKED`) behind a `JobQueue` interface | At ~0.2 jobs/min average and 10/min peak, a separate broker is pure overhead. Postgres gives transactional enqueue: the document row and its job commit together, so there is no lost-job or orphan-job window and no outbox needed. Swap to SQS behind the same interface when volume justifies it. |
-| C2 | Next.js | **Vite + React SPA** (TypeScript, Tailwind, shadcn/ui, TanStack Query/Router), served same-origin behind the API's reverse proxy | All business logic is in FastAPI. Next.js adds a second server runtime (Node) with nothing to do, plus a cross-origin auth/cookie problem or a BFF layer. A static SPA is one fewer service to run, secure and patch. **If you want Next.js anyway (e.g. team familiarity), it works — this is a preference, not a blocker. Decision needed (Q6).** |
+| C2 | Next.js | **Vite + React SPA** (TypeScript, Tailwind, shadcn/ui, TanStack Query/Router), served same-origin behind the API's reverse proxy | All business logic is in FastAPI. Next.js adds a second server runtime (Node) with nothing to do, plus a cross-origin auth/cookie problem or a BFF layer. A static SPA is one fewer service to run, secure and patch. **Decided: Vite SPA.** |
 | C3 | PDF text → OCR → multimodal AI | **Deterministic first, then one LLM call:** (1) e-invoice QR decode, (2) PDF text layer → text-only LLM structuring, (3) scans/images → vision LLM directly. **No separate OCR engine in v1.** | PDF text extraction yields *text*, not *fields* — you still need an LLM (or per-layout templates) to structure it, so "avoid AI calls" really means "use the cheap text-mode call". Modern vision models beat Tesseract-class OCR on Indian invoice layouts, and a separate OCR stage doubles the error surface. OCR stays a pluggable fallback for data-residency cases. |
-| C4 | Extract from PDFs only | **Add sales-register import (Excel/CSV) as a first-class input** | GSTR-1 is the *supplier's* outward supplies. Most clients generate these invoices in Tally/Zoho/Busy/etc. and can export a sales register, which is far more accurate than re-reading their own PDFs. PDFs then become verification evidence, not the only source. **Needs your confirmation of how clients actually hand over data (Q1).** |
+| C4 | Extract from PDFs only | ~~Add sales-register import as a first-class input~~ **Decided: PDFs and images are the primary input. Register import is deferred** (the `upload_batches.source` column keeps the door open) | Confirmed: documents arrive mostly as PDFs and images, not as software exports. That makes extraction quality and the review UI the core of the product, and makes the scan/photo path (vision LLM) a primary path, not a fallback. |
 | C5 | Reviewer approves extracted data (implied per invoice) | **Exception-based review + return-level maker-checker sign-off.** Preparer clears exceptions; clean invoices can be bulk-verified; a Reviewer (≠ preparer) approves the *return* before output | Per-invoice manual approval of 2,000 docs/month will not happen in practice — people will click through, which is worse than an honest bulk action. Approval gate on the return is where the legal accountability sits. |
 | C6 | Store original vs corrected values | **Immutable `extraction_runs.raw_output` (JSON) + current values on the invoice + field-level `invoice_corrections` log** | Avoids duplicating every column as `*_extracted`/`*_corrected`. Original is always reconstructable; every change has who/when/old/new/reason. |
 | C7 | Generate GSTN JSON | **De-risk GSTN first (Milestone 1 spike), and output both JSON and the official offline-tool Excel template** | JSON compatibility is the single highest risk; it should be proven against the real offline tool before anything else is built on it. The Excel template is a fallback path the offline tool itself validates. |
@@ -351,8 +351,10 @@ recently and trip up third-party generators:
 - Tables 14/14A/15 (e-commerce supplies) exist — out of v1 scope, but the schema must not break when absent.
 - GSTR-1A exists as a post-filing amendment return — out of v1 scope.
 - **E-invoiced B2B invoices are auto-populated into GSTR-1 from the IRP.** Uploading them again via
-  JSON overwrites/duplicates — we need an explicit per-registration policy (include / exclude / include-only-
-  non-IRN) (Q2).
+  JSON overwrites/duplicates. Handling: `gst_registrations.einvoice_policy` is a **required** setting
+  (`include_all` / `exclude_irn`) with no default. A return cannot be generated until it is set, and invoices
+  carrying an IRN are flagged in review either way. The right value per client comes from the CA (see
+  `docs/questions-to-ca.md`).
 
 ### 7.2 Schema mapping layer
 
@@ -472,7 +474,7 @@ ends in something a CA can actually use.
 | **M2 — Foundation** | Repo, docker compose, FastAPI, Postgres + Alembic + RLS, auth/sessions/RBAC, users, clients, registrations, periods, audit, SPA shell, CI | Tenancy test suite green; login → create client → period works locally |
 | **M3 — Intake + extraction** | Upload/zip/dedupe/scan, job queue, PyMuPDF, QR decode, provider abstraction, LLM extraction, page split, cost tracking, eval set | Eval report on fixture set; batch of 100 docs processes without blocking UI |
 | **M4 — Validate + review** | Classification, rule engine, review UI (doc preview beside editable fields, line editor), corrections, bulk-verify, return submit/approve | Preparer → reviewer flow end-to-end on fixtures |
-| **M5 — Output + reports** | Wire compiler to approved data, generate/download history, all Excel reports, sales-register import (if Q1 = yes) | Real-shaped (synthetic) month end-to-end incl. offline-tool import |
+| **M5 — Output + reports** | Wire compiler to approved data, generate/download history, all Excel reports | Real-shaped (synthetic) month end-to-end incl. offline-tool import |
 | **M6 — Production** | Terraform, prod compose, backups + restore drill, monitoring/alerts, ZAP, runbooks, UAT with the firm on a real (non-committed) month | Firm signs off on a parallel run against their current process |
 
 Recommend a **parallel run for at least one filing cycle** before the firm relies on it.
@@ -496,23 +498,25 @@ prices with the AWS pricing calculator before quoting the firm — these are est
 
 ---
 
-## 12. Open questions (blocking Phase 2 unless noted)
+## 12. Decisions and remaining questions
 
-1. **Input source:** Do the firm's clients mostly issue invoices from accounting software (Tally, Zoho, Busy…)
-   that can export a sales register? If yes, register import should be the primary path and PDF extraction the
-   secondary/verification path (C4). What share of documents are scans/photos?
-2. **E-invoicing:** Which clients are above the e-invoice threshold? For them, should IRN-bearing B2B invoices
-   be excluded from the JSON (already auto-populated) or included?
-3. **Data processing consent / residency:** Is the firm comfortable with invoice content being processed by
-   an LLM provider (Anthropic API, or Claude via Bedrock with in-region data handling)? Any client contracts that
-   forbid it? This decides provider and whether an OCR-only path is required.
-4. **Filing frequency:** Any QRMP (quarterly) clients? Then IFF support moves into v1.
-5. **Offline-tool validation:** Who can run the GSTN offline tool on Windows to validate our output during M1?
-6. **Frontend:** Accept Vite SPA (C2), or keep Next.js?
-7. **Amendments:** Are amendment tables (B2BA, CDNRA, …) needed in the first release?
-8. **MFA:** Mandatory TOTP for Admin/Reviewer in v1 — yes/no?
-9. **Hosting account:** Whose AWS account (firm's or ours)? This matters for data ownership and the later SaaS
-   story.
-10. **Repository visibility:** `siritech-vkm/gstin-docai` is currently **public**. For a product handling
-    confidential financial data, a private repo is strongly recommended (no secrets or client data will ever be
-    committed, but architecture, rules and prompts are still competitive and attack-surface information).
+### 12.1 Decided (2026-12-11)
+
+| # | Question | Decision | Design impact |
+|---|---|---|---|
+| 1 | Input source | Mostly PDFs and images; no sales-register exports | C4 updated. Vision extraction is a primary path. Register import deferred. Extraction eval set must include a large share of scans and phone photos. |
+| 2 | E-invoicing | Unknown, to be asked per client | Required per-registration `einvoice_policy` with no default (§7.1). Asked in `docs/questions-to-ca.md`. |
+| 3 | LLM consent | Assumed granted by the firm | Default provider: Anthropic Claude API. Bedrock stays as a drop-in provider. The firm should record this consent in writing before go-live (tracked in the questions doc). |
+| 4 | Filing frequency (QRMP/IFF) | Unknown, to be asked | Schema already stores `filing_frequency`. IFF support is decided once the CA answers; until then v1 targets monthly GSTR-1 plus quarterly GSTR-1 for QRMP filers. |
+| 5 | Offline-tool validation | A CA firm employee runs it | M1 exit depends on their availability. We hand them synthetic JSON files plus a checklist and they report the results. |
+| 6 | Frontend | Simpler is better | Vite + React SPA (C2). |
+| 7 | Amendments in v1 | Unknown, to be asked | Deferred unless the CA says they are frequent. |
+| 8 | MFA | Decided by us: **TOTP mandatory for Admin and Reviewer**, optional for others | Built in M2. |
+| 10 | Repo visibility | Stays public (owner decision) | No client data, real invoices or secrets are ever committed. CI secret scanning is added in M2. |
+
+### 12.2 Still open
+
+- **Q9: AWS account ownership** (the firm's account or ours). Not needed until M6, but it affects data ownership
+  and the later SaaS story.
+- **CA questions** in `docs/questions-to-ca.md`. None of them block M1 or M2. Answers to the e-invoicing,
+  QRMP and sample-document questions are needed before M3 and M5.
