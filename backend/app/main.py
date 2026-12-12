@@ -10,6 +10,8 @@ from app.audit.router import router as audit_router
 from app.clients.router import router as clients_router
 from app.core import context, errors
 from app.core.db import get_db
+from app.core.limits import BodyLimit
+from app.documents.router import router as documents_router
 from app.identity.router import auth as auth_router
 from app.identity.router import users as users_router
 
@@ -20,9 +22,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="gstin-docai API", version="0.3.0", openapi_url=f"{API_PREFIX}/openapi.json",
+    app = FastAPI(title="gstin-docai API", version="0.4.0", openapi_url=f"{API_PREFIX}/openapi.json",
                   docs_url=f"{API_PREFIX}/docs", redoc_url=None)  # fmt: skip
     errors.install(app)
+    app.add_middleware(BodyLimit, upload_path=rf"{API_PREFIX}/batches/[^/]+/files")
 
     @app.middleware("http")
     async def request_context(
@@ -59,6 +62,7 @@ def create_app() -> FastAPI:
     api.include_router(auth_router)
     api.include_router(users_router)
     api.include_router(clients_router)
+    api.include_router(documents_router)
     api.include_router(audit_router)
 
     @api.get("/healthz", tags=["ops"])

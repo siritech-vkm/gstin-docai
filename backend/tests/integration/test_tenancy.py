@@ -7,7 +7,9 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
+from tests import docs
 from tests.integration.conftest import APP_URL, gstin
+from tests.integration.test_documents import drain
 
 API = "/api/v1"
 
@@ -23,8 +25,14 @@ def two_firms(world):
         json={"gstin": gstin(), "registration_type": "regular", "filing_frequency": "monthly"},
     ).json()
     period = b.post(f"{API}/registrations/{reg['id']}/periods", json={"year": 2025, "month": 5}).json()
+    batch = b.post(f"{API}/periods/{period['id']}/batches").json()
+    up = b.post(
+        f"{API}/batches/{batch['id']}/files", files={"file": ("b.pdf", docs.pdf("firm B"), "application/pdf")}
+    )
+    document = up.json()["documents"][0]
+    drain()  # firm B's document gets real page images, so a 404 cannot be explained by missing files
     b_ids = {"client_id": client["id"], "registration_id": reg["id"], "period_id": period["id"],
-             "user_id": str(b.user_id)}  # fmt: skip
+             "user_id": str(b.user_id), "batch_id": batch["id"], "document_id": document["id"], "n": "1"}  # fmt: skip
     return a, b, b_ids
 
 
@@ -40,6 +48,9 @@ WRITE_BODIES = {
         "version": 1, "registration_type": "regular", "filing_frequency": "monthly", "einvoice_policy": None,
         "is_active": True},
     ("POST", "/api/v1/registrations/{registration_id}/periods"): {"year": 2025, "month": 6},
+    ("POST", "/api/v1/periods/{period_id}/batches"): None,
+    ("POST", "/api/v1/batches/{batch_id}/files"): "FILE",
+    ("POST", "/api/v1/documents/{document_id}/retry"): None,
 }  # fmt: skip
 
 
@@ -59,11 +70,14 @@ def test_every_route_with_an_id_returns_404_across_tenants(two_firms, app):
             if method != "GET":
                 assert (method, template) in WRITE_BODIES, f"add a valid body for {method} {template}"
                 body = WRITE_BODIES[(method, template)]
-                kwargs = {"json": body} if body is not None else {}
+                if body == "FILE":
+                    kwargs = {"files": {"file": ("a.pdf", docs.pdf("firm A"), "application/pdf")}}
+                else:
+                    kwargs = {"json": body} if body is not None else {}
             r = a.client.request(method, path, **kwargs)
             assert r.status_code == 404, f"{method} {path} -> {r.status_code} {r.text}"
             checked += 1
-    assert checked >= 12
+    assert checked >= 20
 
 
 def test_lists_never_include_other_firms(two_firms):
@@ -87,6 +101,9 @@ def test_rls_without_tenant_sees_nothing(two_firms):
             "return_periods",
             "audit_events",
             "sessions",
+            "upload_batches",
+            "documents",
+            "jobs",
         ):
             assert c.scalar(text(f"select count(*) from {t}")) == 0, t
 
@@ -136,3 +153,20 @@ def test_audit_log_is_append_only_for_app_role(two_firms):
                 c.execute(text(stmt))
             c.rollback()
             c.execute(text("select set_config('app.firm_id', :f, true)"), {"f": str(a.firm_id)})
+
+
+def test_duplicate_detection_never_crosses_firms(two_firms, owner):
+    """Firm A uploading the exact bytes firm B already has must not learn anything about B."""
+    a, _, _ = two_firms
+    client = a.post(f"{API}/clients", json={"legal_name": "A Client"}).json()
+    reg = a.post(f"{API}/clients/{client['id']}/registrations",
+                 json={"gstin": gstin(), "registration_type": "regular", "filing_frequency": "monthly"}).json()  # fmt: skip
+    period = a.post(f"{API}/registrations/{reg['id']}/periods", json={"year": 2025, "month": 5}).json()
+    batch = a.post(f"{API}/periods/{period['id']}/batches").json()
+    r = a.post(
+        f"{API}/batches/{batch['id']}/files", files={"file": ("b.pdf", docs.pdf("firm B"), "application/pdf")}
+    )
+    d = r.json()["documents"][0]
+    assert (d["status"], d["duplicate_of_id"]) == ("uploaded", None)
+    keys = owner.execute(text("select firm_id, storage_key from documents")).all()
+    assert all(k.startswith(f"firms/{f}/") for f, k in keys)

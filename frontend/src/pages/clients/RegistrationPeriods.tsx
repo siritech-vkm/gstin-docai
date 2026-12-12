@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { Badge, Button, ErrorBanner, Select } from "../../components/ui";
 import { lastCompletedPeriod, MONTHS, periodLabel } from "../../lib/periods";
@@ -47,9 +48,13 @@ export function RegistrationPeriods({ registration, writable }: { registration: 
       <ErrorBanner error={periods.error ?? create.error} />
       <div className="flex flex-wrap gap-2">
         {(periods.data ?? []).map((p) => (
-          <span key={p.id} className="rounded-md bg-white px-2.5 py-1 text-sm ring-1 ring-slate-200">
+          <Link
+            key={p.id}
+            to={`/periods/${p.id}`}
+            className="rounded-md bg-white px-2.5 py-1 text-sm ring-1 ring-slate-200 hover:bg-brand-50 hover:ring-brand-600"
+          >
             GSTR-1 · {periodLabel(p.year, p.month)} <Badge tone="blue">{p.status}</Badge>
-          </span>
+          </Link>
         ))}
         {periods.data?.length === 0 && <span className="text-sm text-slate-500">No return periods opened yet.</span>}
       </div>

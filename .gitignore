@@ -19,6 +19,7 @@ dist/
 # never commit real client documents
 /data/
 /uploads/
+.local-storage/
 *.local.*
 # tooling
 .coverage
