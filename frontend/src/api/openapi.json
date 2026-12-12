@@ -452,6 +452,42 @@
         "title": "ClientUpdateIn",
         "type": "object"
       },
+      "DashboardOut": {
+        "properties": {
+          "attention": {
+            "title": "Attention",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "in_flight": {
+            "title": "In Flight",
+            "type": "integer"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodProgress"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "in_flight",
+          "completed",
+          "attention",
+          "periods"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
       "DocumentOut": {
         "properties": {
           "batch_id": {
@@ -1494,6 +1530,88 @@
         "title": "PeriodOut",
         "type": "object"
       },
+      "PeriodProgress": {
+        "properties": {
+          "attention": {
+            "title": "Attention",
+            "type": "integer"
+          },
+          "client_id": {
+            "format": "uuid",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DocumentStatus"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "gstin": {
+            "title": "Gstin",
+            "type": "string"
+          },
+          "in_flight": {
+            "title": "In Flight",
+            "type": "integer"
+          },
+          "last_activity": {
+            "format": "date-time",
+            "title": "Last Activity",
+            "type": "string"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "period_id": {
+            "format": "uuid",
+            "title": "Period Id",
+            "type": "string"
+          },
+          "return_type": {
+            "title": "Return Type",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "in_flight",
+          "completed",
+          "attention",
+          "period_id",
+          "client_id",
+          "client_name",
+          "gstin",
+          "return_type",
+          "year",
+          "month",
+          "last_activity",
+          "counts"
+        ],
+        "title": "PeriodProgress",
+        "type": "object"
+      },
       "RegistrationCreateIn": {
         "properties": {
           "einvoice_policy": {
@@ -1849,7 +1967,7 @@
   },
   "info": {
     "title": "gstin-docai API",
-    "version": "0.4.1"
+    "version": "0.4.2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2586,6 +2704,27 @@
         "summary": "Create Registration",
         "tags": [
           "clients"
+        ]
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "dashboard_api_v1_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dashboard",
+        "tags": [
+          "dashboard"
         ]
       }
     },

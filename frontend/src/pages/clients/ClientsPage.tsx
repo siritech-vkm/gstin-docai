@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Link, useNavigate } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { can, useMe } from "../../lib/session";
@@ -10,16 +11,20 @@ export function ClientsPage() {
   const me = useMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [q, setQ] = useState("");
+  // The search lives in the URL, so the header search box and links can open it.
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const setQ = (v: string) => setParams(v ? { q: v } : {}, { replace: true });
+  const deferredQ = useDeferredValue(q);
   const [active, setActive] = useState<"true" | "false" | "">("true");
   const [creating, setCreating] = useState(false);
 
   const clients = useQuery({
-    queryKey: ["clients", q, active],
+    queryKey: ["clients", deferredQ, active],
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/clients", {
-          params: { query: { q: q || undefined, active: active === "" ? undefined : active === "true" } },
+          params: { query: { q: deferredQ || undefined, active: active === "" ? undefined : active === "true" } },
         }),
       ),
     placeholderData: keepPreviousData,
@@ -43,7 +48,7 @@ export function ClientsPage() {
       />
       <Card>
         <div className="mb-3 flex gap-2">
-          <Input placeholder="Search name, trade name or PAN" value={q} onChange={(e) => setQ(e.target.value)} className="w-full max-w-sm" />
+          <Input placeholder="Search name, trade name, PAN or GSTIN" value={q} onChange={(e) => setQ(e.target.value)} className="w-full max-w-sm" />
           <Select value={active} onChange={(e) => setActive(e.target.value as typeof active)} className="w-36">
             <option value="true">Active</option>
             <option value="false">Inactive</option>

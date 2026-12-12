@@ -254,6 +254,9 @@ S3 storage comes with the infrastructure in M6.
 
 ### Deployment
 
+The footer shows the build number `<version>+<git commit>`. `pnpm build` takes the commit from git, or
+from `BUILD_SHA` when building without a `.git` folder (Docker); without either it shows `dev`.
+
 > **Planned for M6.**
 
 - Runs in **the CA firm's own AWS account**, region `ap-south-1`. We deploy through a scoped IAM role, never
@@ -312,7 +315,9 @@ What is covered today:
 
 - GSTIN, UIN, TDS and NRTP check digits, pinned against the official algorithm
 - auth: lockout, MFA, replay protection, session idle and absolute expiry, CSRF and origin checks, roles
-- clients, registrations and periods, including the PAN-to-GSTIN and QRMP rules
+- clients, registrations and periods, including the PAN-to-GSTIN and QRMP rules; client search by name,
+  PAN or GSTIN with LIKE wildcards in the search text taken literally
+- the dashboard's per-period progress and its tenant isolation
 - **tenancy**: a sweep generated from the OpenAPI route list that calls every id route as another firm and
   requires a 404, plus direct RLS, composite-FK and append-only-audit checks
 - migrations match the models
@@ -358,6 +363,7 @@ It is recorded per schema version, not skipped.
 | M1 | GSTN spike: official schema and JSON spec (offline-tool import check deferred) | ✅ done |
 | M2 | Foundation: auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | ✅ done |
 | M3 | **Part 1 (v0.4.0):** upload, ZIP intake, dedupe, malware scan, job queue, worker, page preparation, upload UI. **Part 2 (v0.4.1):** extraction (QR, text or images, Claude structured output, deterministic checks), cost tracking, eval harness | ✅ done |
+| UI (v0.4.2) | Firm dashboard (completed, in flight, needing attention per return period), client search by name, trade name, PAN or GSTIN, light and dark themes, build number in the footer | ✅ done |
 | M4 | Classification, validation engine, review UI, maker-checker | ⏳ |
 | M5 | GSTR-1 output from approved data, reports | ⏳ |
 | M6 | Production infrastructure, backups, monitoring, UAT and a parallel filing run | ⏳ |

@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard */
+        get: operations["dashboard_api_v1_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -617,6 +634,19 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** DashboardOut */
+        DashboardOut: {
+            /** Attention */
+            attention: number;
+            /** Completed */
+            completed: number;
+            /** In Flight */
+            in_flight: number;
+            /** Periods */
+            periods: components["schemas"]["PeriodProgress"][];
+            /** Total */
+            total: number;
+        };
         /** DocumentOut */
         DocumentOut: {
             /**
@@ -920,6 +950,46 @@ export interface components {
             return_type: string;
             /** Status */
             status: string;
+            /** Year */
+            year: number;
+        };
+        /** PeriodProgress */
+        PeriodProgress: {
+            /** Attention */
+            attention: number;
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /** Completed */
+            completed: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Gstin */
+            gstin: string;
+            /** In Flight */
+            in_flight: number;
+            /**
+             * Last Activity
+             * Format: date-time
+             */
+            last_activity: string;
+            /** Month */
+            month: number;
+            /**
+             * Period Id
+             * Format: uuid
+             */
+            period_id: string;
+            /** Return Type */
+            return_type: string;
+            /** Total */
+            total: number;
             /** Year */
             year: number;
         };
@@ -1541,6 +1611,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_api_v1_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
                 };
             };
         };

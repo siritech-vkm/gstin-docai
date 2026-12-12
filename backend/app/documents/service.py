@@ -4,6 +4,7 @@ import logging
 import tempfile
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
@@ -309,3 +310,42 @@ def open_page(db: Session, document_id: uuid.UUID, n: int, storage: Storage) -> 
         return storage.open(key_for(d.firm_id, d.id, f"pages/{n}.png"))
     except StorageError as exc:
         raise not_found("Page") from exc
+
+
+# --- firm-wide progress (dashboard) ---
+
+IN_FLIGHT = frozenset({DocumentStatus.UPLOADED, DocumentStatus.QUEUED, DocumentStatus.PROCESSING})
+COMPLETED = frozenset({DocumentStatus.EXTRACTED})
+ATTENTION = frozenset({DocumentStatus.FAILED, DocumentStatus.REJECTED, DocumentStatus.DUPLICATE})
+
+
+def period_activity(db: Session, limit: int) -> list[tuple[uuid.UUID, dict[str, int], datetime]]:
+    """Periods with documents, most recently active first: (period id, counts by status, last change)."""
+    last = func.max(Document.updated_at)
+    recent = (
+        select(Document.return_period_id, last.label("last"))
+        .where(Document.status != DocumentStatus.EXPANDED.value)
+        .group_by(Document.return_period_id)
+        .order_by(last.desc(), Document.return_period_id)
+        .limit(limit)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Document.return_period_id, Document.status, func.count(), recent.c.last)
+        .join(recent, recent.c.return_period_id == Document.return_period_id)
+        .where(Document.status != DocumentStatus.EXPANDED.value)
+        .group_by(Document.return_period_id, Document.status, recent.c.last)
+    )
+    out: dict[uuid.UUID, tuple[dict[str, int], datetime]] = {}
+    for pid, status, n, ts in rows:
+        out.setdefault(pid, ({}, ts))[0][status] = n
+    return sorted(((pid, c, ts) for pid, (c, ts) in out.items()), key=lambda r: (r[2], r[0]), reverse=True)
+
+
+def status_totals(db: Session) -> dict[str, int]:
+    rows = db.execute(
+        select(Document.status, func.count())
+        .where(Document.status != DocumentStatus.EXPANDED.value)
+        .group_by(Document.status)
+    )
+    return {s: n for s, n in rows}
