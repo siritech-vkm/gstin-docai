@@ -68,6 +68,11 @@ def _factory() -> sessionmaker[Session]:
     return sessionmaker(engine(), expire_on_commit=False)
 
 
+def new_session() -> Session:
+    """A session outside a request (the worker). Bind a tenant before touching tenant tables."""
+    return _factory()()
+
+
 def get_db() -> Iterator[Session]:
     """FastAPI dependency. Endpoints commit explicitly; anything uncommitted is rolled back."""
     db = _factory()()

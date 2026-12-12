@@ -253,7 +253,7 @@ don't confirm existence), 409 version/state conflict, 413 too large, 422 busines
 | Registrations | `GET/POST /clients/{id}/registrations`, `PATCH /registrations/{id}` | same |
 | Return periods | `GET/POST /registrations/{id}/periods`, `GET /periods/{id}` (summary counts by section/status) | same |
 | Batches | `POST /periods/{id}/batches` → batch; `POST /batches/{id}/files` (multipart, streamed, per-file result); `POST /batches/{id}/register-import`; `GET /batches/{id}`; `GET /periods/{id}/batches` | Preparer+ |
-| Documents | `GET /batches/{id}/documents`, `GET /documents/{id}`, `GET /documents/{id}/content` (streamed, authz-checked), `GET /documents/{id}/pages/{n}.png`, `POST /documents/{id}/retry` | read: all; retry: Preparer+ |
+| Documents | `GET /batches/{id}/documents`, `GET /documents/{id}`, `GET /documents/{id}/content` (streamed, authz-checked), `GET /documents/{id}/pages/{n}` (PNG), `POST /documents/{id}/retry` | read: all; retry: Preparer+ |
 | Invoices | `GET /periods/{id}/invoices?section=&status=&severity=&q=`, `GET /invoices/{id}` (+lines, validations, corrections), `PATCH /invoices/{id}` (requires `version`, `reason`), `PUT /invoices/{id}/lines`, `POST /invoices` (manual entry), `DELETE /invoices/{id}` (exclude, soft) | Preparer+ write |
 | Review | `POST /invoices/{id}/verify`, `POST /invoices/bulk-verify` (only invoices with zero open errors/warnings), `POST /invoices/{id}/reopen`, `POST /validations/{id}/override` | Preparer+ |
 | Return | `POST /periods/{id}/validate` (full-return checks: duplicates, doc series, HSN totals), `POST /periods/{id}/submit`, `POST /periods/{id}/approve`, `POST /periods/{id}/reject` | submit: Preparer; approve/reject: **Reviewer, and not the submitter** |
@@ -275,7 +275,8 @@ Idempotency: `POST` that creates resources accepts `Idempotency-Key`; uploads ar
    ZIP expansion with limits (max entries, max uncompressed size, ratio check, no nested zips, path
    sanitization), SHA-256, store to S3, enqueue `scan` job — all in one DB transaction.
 2. **Scan (worker):** ClamAV. Encrypted/password-protected PDFs → `failed: PDF_ENCRYPTED` with clear message.
-3. **Split & classify pages:** PyMuPDF. Render each page to PNG (for preview + vision). Detect text layer
+3. **Split & classify pages:** pypdfium2 for PDFs, Pillow for images (EXIF rotation applied), run in a
+   child process with a time limit (decision 13). Render each page to PNG (for preview + vision). Detect text layer
    per page. Multi-invoice PDFs are split by the LLM returning page ranges per invoice.
 4. **Deterministic pass:** decode **e-invoice signed QR** if present (pyzbar/zxing → JWT payload: seller GSTIN,
    buyer GSTIN, doc no, doc type, date, value, main HSN, IRN). Verify the signature against NIC's public key
@@ -471,7 +472,7 @@ the job row before touching data. Reports and generated files go through the sam
 | Golden files | Synthetic return → JSON byte-for-byte equal to committed expected output; JSON Schema validation | pytest |
 | Offline-tool acceptance | Same fixtures imported into the real GSTN offline tool; result recorded in `docs/gstn/` per schema version | **manual**, Windows — cannot be automated in CI; stated, not hidden |
 | Extraction eval | Labelled synthetic invoice set (digital, scanned, multi-invoice, e-invoice QR, poor scans); field-level precision/recall per provider/model; gate on regressions | pytest marker `eval`, run on demand (costs money) |
-| Integration | API + real Postgres (testcontainers) + MinIO + FakeProvider: upload → extract → review → approve → generate | pytest + httpx |
+| Integration | API + real Postgres + local storage folder + FakeProvider: upload → extract → review → approve → generate | pytest + httpx |
 | Tenancy | Two firms seeded; every endpoint called cross-tenant must 404; direct SQL with wrong `app.firm_id` returns zero rows; storage keys of firm B unreachable via firm A session | pytest, generated from OpenAPI route list so new endpoints are covered automatically |
 | Upload | type spoofing, zip bomb, path traversal, EICAR test file, encrypted PDF, duplicates | pytest |
 | E2E | Full workflow in browser | Playwright |
@@ -491,7 +492,7 @@ ends in something a CA can actually use.
 | **M0** | This doc approved; open questions answered | Sign-off |
 | **M1 — GSTN spike** | Official schema research, Pydantic/JSON Schema for v1 tables, compiler from hand-entered fixtures, Excel template output | JSON imported into real offline tool without errors for every v1 table |
 | **M2 — Foundation** | Repo, docker compose, FastAPI, Postgres + Alembic + RLS, auth/sessions/RBAC, users, clients, registrations, periods, audit, SPA shell, CI | Tenancy test suite green; login → create client → period works locally |
-| **M3 — Intake + extraction** | Upload/zip/dedupe/scan, job queue, PyMuPDF, QR decode, provider abstraction, LLM extraction, page split, cost tracking, eval set | Eval report on fixture set; batch of 100 docs processes without blocking UI |
+| **M3 — Intake + extraction** | Upload/zip/dedupe/scan, job queue, page preparation (pypdfium2), QR decode, provider abstraction, LLM extraction, page split, cost tracking, eval set | Eval report on fixture set; batch of 100 docs processes without blocking UI |
 | **M4 — Validate + review** | Classification, rule engine, review UI (doc preview beside editable fields, line editor), corrections, bulk-verify, return submit/approve | Preparer → reviewer flow end-to-end on fixtures |
 | **M5 — Output + reports** | Wire compiler to approved data, generate/download history, all Excel reports | Real-shaped (synthetic) month end-to-end incl. offline-tool import |
 | **M6 — Production** | Terraform, prod compose, backups + restore drill, monitoring/alerts, ZAP, runbooks, UAT with the firm on a real (non-committed) month | Firm signs off on a parallel run against their current process |
@@ -533,6 +534,10 @@ prices with the AWS pricing calculator before quoting the firm — these are est
 | 8 | MFA | Decided by us: **TOTP mandatory for Admin and Reviewer**, optional for others | Built in M2. |
 | 9 | AWS account | **The CA firm owns the AWS account for now.** The SaaS option stays open | All infrastructure is Terraform modules parameterised by account, region and tenant, with no account ids or names hard-coded. The app never assumes a single firm (firm_id plus RLS everywhere). If this becomes a multi-firm product later, there are two routes: (a) one vendor-run account hosting many firms, which means migrating this firm's data under a data processing agreement, or (b) one deployment per firm in each firm's own account. Both work with the current design. The firm's IAM should give us a scoped deploy role, not root or personal credentials. |
 | 10 | Repo visibility | Stays public (owner decision) | No client data, real invoices or secrets are ever committed. CI secret scanning is added in M2. |
+| 11 | Local file storage (2026-12-12) | A folder behind the `Storage` interface (`STORAGE_DIR`), not MinIO | No extra container in development. The S3 backend implements the same interface in M6. The folder must be shared by the API and every worker. |
+| 12 | Malware scanning (2026-12-12) | clamd client (INSTREAM over TCP) plus a ClamAV compose service behind `--profile scan`. `SCANNER=disabled` is allowed only outside production | Settings refuse `disabled` when `ENV=production`. While clamd is down, documents wait and retry with backoff for about 20 minutes, then fail with `SCANNER_UNAVAILABLE` and can be retried. |
+| 13 | PDF library (2026-12-12) | **pypdfium2** (Apache-2.0/BSD) instead of PyMuPDF (AGPL-3.0) | The licence is still open (§12.2). AGPL would force it. Parsing runs in a child process (`python -I`, time and CPU limits, memory limit on Linux), so a hostile file can only fail its own document. |
+| 14 | M3 delivery (2026-12-12) | Two PRs: v0.4.0 intake (upload, queue, worker, page preparation, upload UI), then extraction, cost tracking and the eval set | Smaller reviews. After part 1, documents stop at `queued` (ready for extraction). |
 
 ### 12.2 Still open
 

@@ -20,5 +20,23 @@ services:
       timeout: 3s
       retries: 30
 
+  # Malware scanner for uploads. Optional locally: `docker compose --profile scan up -d --wait`, then set
+  # SCANNER=clamd in backend/.env. The first start downloads signatures, which takes a few minutes.
+  # clamd's StreamMaxLength (25M in the image's default clamd.conf) must be at least UPLOAD_MAX_FILE_MB.
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["scan"]
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamdb:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      start_period: 300s
+      retries: 30
+
 volumes:
   pgdata:
+  clamdb:

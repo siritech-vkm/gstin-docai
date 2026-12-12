@@ -55,5 +55,6 @@ def require(perm: Perm) -> Callable[..., service.Principal]:
 AnyStage = Annotated[service.Principal, Depends(any_stage)]
 CanRead = Annotated[service.Principal, Depends(require(Perm.READ))]
 CanWriteClients = Annotated[service.Principal, Depends(require(Perm.CLIENTS_WRITE))]
+CanWriteDocuments = Annotated[service.Principal, Depends(require(Perm.DOCUMENTS_WRITE))]
 CanManageUsers = Annotated[service.Principal, Depends(require(Perm.USERS_MANAGE))]
 CanReadAudit = Annotated[service.Principal, Depends(require(Perm.AUDIT_READ))]

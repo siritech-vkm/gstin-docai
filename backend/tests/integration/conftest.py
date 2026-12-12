@@ -7,6 +7,7 @@ The database `gstin_test` is dropped and recreated on every run.
 """
 
 import os
+import tempfile
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -66,15 +67,26 @@ def database() -> Iterator[None]:
 
     os.environ.update(
         ENV="test", DATABASE_URL=APP_URL, DATABASE_MIGRATION_URL=OWNER_URL,
-        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false",
+        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false", SCANNER="disabled",
+        STORAGE_DIR=tempfile.mkdtemp(prefix="gstin-test-storage-"),
     )  # fmt: skip
+    reset_caches()
+    yield
+    from app.core import db
+
+    db.engine().dispose()
+
+
+def reset_caches() -> None:
+    """Settings, engine, storage and scanner are cached; clear them after changing the environment."""
     from app.core import config, db
+    from app.documents import scanner, storage
 
     config.get_settings.cache_clear()
     db.engine.cache_clear()
     db._factory.cache_clear()
-    yield
-    db.engine().dispose()
+    storage.get_storage.cache_clear()
+    scanner.get_scanner.cache_clear()
 
 
 @pytest.fixture
@@ -89,7 +101,10 @@ def owner() -> Iterator[Session]:
 @pytest.fixture(autouse=True)
 def _clean(owner: Session) -> None:
     owner.execute(
-        text("TRUNCATE firms, users, sessions, clients, gst_registrations, return_periods, audit_events")
+        text(
+            "TRUNCATE firms, users, sessions, clients, gst_registrations, return_periods, audit_events,"
+            " upload_batches, documents, jobs"
+        )
     )
     owner.commit()
 

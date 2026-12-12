@@ -131,14 +131,15 @@ gstin-docai/
 ├── backend/                    # FastAPI app                         ← exists
 │   ├── alembic/                # migrations, including RLS policies
 │   ├── app/                    # one folder per module: identity, clients, audit, gst,
-│   │                           # returns (documents, extraction, review, reports later)
+│   │                           # documents, jobs, returns (extraction, review, reports later)
+│   │                           # worker.py is the background worker entrypoint
 │   └── tests/                  # unit/ and integration/ (real Postgres)
 ├── frontend/                   # React SPA                           ← exists
 ├── e2e/                        # Playwright                          (M4)
 ├── infra/local/                # Postgres init for docker compose    ← exists
 ├── infra/                      # Terraform                           (M6)
 ├── .github/workflows/ci.yml    # lint, tests, type-check, build      ← exists
-└── docker-compose.yml          # local Postgres                      ← exists
+└── docker-compose.yml          # local Postgres (+ ClamAV with --profile scan) ← exists
 ```
 
 ---
@@ -163,7 +164,7 @@ Postgres runs in Docker. The API and the web app run natively, which keeps reloa
 
 | Tool | Version | Used for |
 |---|---|---|
-| Docker Desktop (or Docker Engine + Compose v2) | latest stable | Postgres 18 |
+| Docker Desktop (or Docker Engine + Compose v2) | latest stable | Postgres 18, and ClamAV if you scan locally |
 | [`uv`](https://docs.astral.sh/uv/) | latest | Python 3.13 and the backend's dependencies |
 | Node.js + `pnpm` | Node 24+, pnpm 10 | frontend |
 
@@ -181,10 +182,23 @@ uv run --env-file .env python -m app.cli create-firm \
                                              # prompts for the admin's initial password
 uv run --env-file .env uvicorn app.main:app --reload --port 8000
 
-# in a second terminal
+# in a second terminal: the background worker (malware scan and page preparation)
+cd backend
+uv run --env-file .env python -m app.worker
+
+# in a third terminal
 cd frontend
 pnpm install
 pnpm dev                                     # http://localhost:5173, proxies /api to :8000
+```
+
+Uploaded files are stored under `STORAGE_DIR` (`backend/.local-storage` in `.env.example`). The local
+`.env` sets `SCANNER=disabled`, so uploads are not malware-scanned. To scan locally, start ClamAV and switch
+the scanner on:
+
+```bash
+docker compose --profile scan up -d --wait   # ClamAV; the first start downloads signatures (a few minutes)
+# then set SCANNER=clamd in backend/.env and restart the worker
 ```
 
 Sign in as the admin. You will be asked to choose a new password and then to enrol an authenticator app,
@@ -217,9 +231,16 @@ Nothing secret is committed; [`backend/.env.example`](backend/.env.example) hold
 | `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS` | Session limits (defaults 30 min / 12 h) |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES` | Lockout policy (defaults 5 / 15 min) |
 | `BOOTSTRAP_ADMIN_PASSWORD` | Optional, for `app.cli create-firm` in scripts. Otherwise it prompts |
+| `STORAGE_DIR` | Folder for originals and page images, shared by the API and every worker. Required in production |
+| `SCANNER` | `clamd` (default) or `disabled`. `disabled` is refused when `ENV=production` |
+| `CLAMD_HOST`, `CLAMD_PORT`, `CLAMD_TIMEOUT_SECONDS` | clamd address (defaults `127.0.0.1`, `3310`, 60 s). clamd's `StreamMaxLength` must be at least the file limit |
+| `UPLOAD_MAX_FILE_MB`, `UPLOAD_MAX_BATCH_MB` | Upload limits (defaults 25 MB per file, 500 MB per batch) |
+| `ZIP_MAX_ENTRIES`, `ZIP_MAX_UNCOMPRESSED_MB`, `ZIP_MAX_RATIO` | ZIP limits (defaults 500 files, 500 MB, ratio 100) |
+| `MAX_PAGES_PER_DOCUMENT`, `RENDER_LONG_EDGE_PX`, `RENDER_TIMEOUT_SECONDS` | Page preparation (defaults 100 pages, 2000 px, 120 s) |
+| `JOB_LEASE_SECONDS`, `WORKER_POLL_SECONDS` | Job queue lease and idle poll interval (defaults 600 s, 1 s) |
 
-Added in M3: S3 storage, the extraction provider and model tiers, the Anthropic API key, the malware scanner
-and upload limits.
+Coming in M3 part 2: the extraction provider and model tiers, and the Anthropic API key. S3 storage comes
+with the infrastructure in M6.
 
 ### Deployment
 
@@ -285,9 +306,17 @@ What is covered today:
 - **tenancy**: a sweep generated from the OpenAPI route list that calls every id route as another firm and
   requires a 404, plus direct RLS, composite-FK and append-only-audit checks
 - migrations match the models
+- **uploads**: type spoofing, path traversal in names and ZIP entries, ZIP bombs (ratio, entry count,
+  lying size headers), nested and encrypted ZIPs, oversize files and batches (including chunked bodies
+  without a length), idempotent re-upload, concurrent identical uploads, duplicates across batches
+- **processing**: encrypted, damaged and oversized PDFs, truncated and mismatched images, decompression
+  bombs, EXIF rotation, render timeouts and crashes, tampered storage, malware verdicts, scanner outages
+  with backoff and retry
+- **job queue**: SKIP LOCKED with concurrent claimers, lease expiry and takeover, give-up after repeated
+  crashes, stale jobs, RLS for the worker, and a real `python -m app.worker` process including SIGTERM
+- the clamd INSTREAM protocol against a fake clamd. A real ClamAV has not been run in CI or locally yet
 
-Planned: golden-file tests for GSTR-1 JSON, upload attack cases, an extraction accuracy eval set and
-Playwright end-to-end tests. One step is manual by nature: importing the output into the GSTN offline tool.
+Planned: golden-file tests for GSTR-1 JSON, an extraction accuracy eval set and Playwright end-to-end tests. One step is manual by nature: importing the output into the GSTN offline tool.
 It is recorded per schema version, not skipped.
 
 ## Roadmap
@@ -296,8 +325,8 @@ It is recorded per schema version, not skipped.
 |---|---|---|
 | M0 | Architecture and decisions | ✅ done |
 | M1 | GSTN spike: official schema and JSON spec (offline-tool import check deferred) | ✅ done |
-| **M2** | **Foundation:** auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | 🔄 in review |
-| M3 | Upload, queue, extraction, cost tracking, eval set | ⏳ |
+| M2 | Foundation: auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | ✅ done |
+| **M3** | **Part 1 (v0.4.0):** upload, ZIP intake, dedupe, malware scan, job queue, worker, page preparation, upload UI. **Part 2:** extraction, cost tracking, eval set | 🔄 part 1 in review |
 | M4 | Classification, validation engine, review UI, maker-checker | ⏳ |
 | M5 | GSTR-1 output from approved data, reports | ⏳ |
 | M6 | Production infrastructure, backups, monitoring, UAT and a parallel filing run | ⏳ |

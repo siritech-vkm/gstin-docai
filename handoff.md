@@ -1,108 +1,112 @@
 # Handoff
 
-## 🕒 Session Summary (2026-12-12)
+## 🕒 Session Summary (2026-12-12, second session)
 
-- **Objective:** Build M2 "foundation" end to end. It covers:
-  - Backend: auth, MFA, RBAC, tenancy with RLS, clients, GST registrations, return periods and audit.
-  - The React SPA.
-  - A local stack and CI.
-  - Ship it as one PR.
-- **Status:** ✅ Completed, awaiting merge. PR #5 is
-  "v0.3.0 — M2 foundation: auth, MFA, RBAC, tenancy (RLS), clients, audit, SPA, CI" on branch `m2/foundation`,
-  and CI passes on GitHub.
-- **Milestones:**
-  - M0, the architecture, is merged.
-  - M1, the GSTN spec, is merged as PRs #3 and #4.
-  - M2 is PR #5, open.
+- **Objective:** M3 part 1 (v0.4.0): upload intake, job queue, worker, malware-scan seam, page preparation, and
+  the upload UI.
+- **Status:** ✅ Implemented and tested locally; PR opened as "v0.4.0 — M3 part 1: …" on branch
+  `m3/upload-extraction`. Not merged.
+- **Milestones:** M0, M1 and M2 (PR #5) are merged. M3 part 1 is in review. M3 part 2 (extraction) is next.
 
-Standing rules are in [`CLAUDE.md`](CLAUDE.md): simple over clever, accuracy first, `Decimal` for money, and no
-real data. The design is in [`docs/architecture/phase-1-architecture.md`](docs/architecture/phase-1-architecture.md).
+Standing rules are in [`CLAUDE.md`](CLAUDE.md). The design is in
+[`docs/architecture/phase-1-architecture.md`](docs/architecture/phase-1-architecture.md); decisions 11–14 in §12.1
+record this session's choices.
 
 ## 🛠️ Technical Context
 
-### What exists (M2)
+### Decisions made with the owner (2026-12-12)
+- **Storage:** a local folder behind a `Storage` interface (`STORAGE_DIR`), not MinIO. S3 comes in M6.
+- **Malware:** a clamd INSTREAM client plus a ClamAV compose service behind `--profile scan`.
+  `SCANNER=disabled` is refused in production.
+- **Two PRs for M3.** This one ends with documents at `queued`, meaning ready for extraction.
+- **Frontend in M3:** an upload screen and batch/document status on a period page.
 
-**Backend (`backend/app/`)**
-- One folder per module: `identity`, `clients`, `audit`, `gst`, `returns`, plus `core`.
-- **Auth:**
-  - argon2id passwords; lockout after 5 failures for 15 minutes.
-  - Server-side sessions: a sha256-hashed token in the httpOnly cookie `gstin_sid`; 30-minute idle and 12-hour absolute limits.
-  - CSRF: the `gstin_csrf` cookie must match the `X-CSRF-Token` header. An origin check runs on unsafe methods.
-  - TOTP via pyotp (±1 step, replay-guarded by `mfa_last_step`). Secrets are Fernet-encrypted (`MFA_ENCRYPTION_KEY`).
-  - Session stages: `full`, `change_password`, `mfa_setup`. MFA is required for admin and reviewer.
-- **Tenancy:**
-  - Every transaction sets `app.firm_id`, transaction-local, through a SQLAlchemy `after_begin` hook.
-  - RLS applies to the non-owner role `gstin_app`. Migrations and the CLI use the owner role `gstin_owner`.
-  - Composite FKs `(firm_id, id)`, because FK checks bypass RLS.
-  - Pre-auth lookups use SECURITY DEFINER functions `auth_find_user` and `auth_find_session`.
-  - A cross-firm id returns 404.
-- **Optimistic locking:** a manual `version` column plus `SELECT … FOR UPDATE`. `version_id_col` would be bumped by logins.
-- **Audit:** `audit_events` is append-only (the app role has INSERT and SELECT only). Each event is written in the same transaction as the change.
-- **Error envelope:** `{"error": {code, message, details, request_id}}`.
-- **Bootstrap:** `python -m app.cli create-firm …`.
+### Decision made by me, flagged for review
+- **pypdfium2 instead of PyMuPDF.** PyMuPDF is AGPL, and the licence is still open. Decision 13 in the doc.
 
-**Frontend (`frontend/src/`)**
-- Vite 8, React 19, TypeScript **5.9**, Tailwind v4, TanStack Query and React Router 8 (declarative).
-- TypeScript is held at 5.9 because openapi-typescript needs the TS 5 JS API.
-- API types live in `api/openapi.json` and `api/schema.d.ts`, generated from the backend. CI fails if they drift.
-- `lib/session.ts` holds `useMe`, `can`, `useLogout` and `handleSignedOut`.
-- `AuthGate.tsx` shows the login page, the setup page or the app.
-- `main.tsx` treats a 401 as session end **only when signed in**: the `me` query has data. This avoids two loops: the `me` query re-triggering itself, and a failed login unmounting the login page.
+### What exists now
+- **`backend/app/documents/`**
+  - `intake.py`: pure checks. Magic-byte sniffing, filename cleaning, a spool that hashes, and ZIP expansion
+    with limits on entries, total size, per-entry ratio and per-entry size. Sizes are measured as data is
+    read, never taken from headers. Nested or encrypted ZIPs are refused.
+  - `storage.py`: `LocalStorage`, with atomic writes and keys validated by regex as
+    `firms/{firm}/documents/{doc}/…`.
+  - `scanner.py`: `ClamdScanner` and `DisabledScanner`.
+  - `render.py`: a standalone script run as `python -I` in a child process. It contains no `app` imports.
+  - `pipeline.py`: the `document.prepare` job and `run_render`. The job handles timeout and crash results,
+    does a sha256 integrity check, and does its slow work without row locks. It then re-checks
+    `status` and `version` before writing.
+  - `service.py`: upload, idempotent per (batch, sha256).
+    - Duplicates are detected per registration under an advisory lock, and are warned and linked, not rejected.
+    - Stored objects are cleaned up on failure.
+    - Retry, and "process anyway" for duplicates.
+  - `router.py`
+- **`backend/app/jobs/`**: the queue.
+  - The `jobs_claim` SECURITY DEFINER function uses SKIP LOCKED and a lease. It is the only cross-firm query and returns ids only.
+  - Finishing a job checks `locked_by`.
+  - Backoff is 10 s doubling, capped at 10 minutes.
+- **`backend/app/worker.py`**: `python -m app.worker`, one job at a time; SIGTERM is graceful. Any exception is
+  retried up to `max_attempts` (8 for prepare, about 20 minutes), then `give_up` marks the document failed.
+- **`backend/app/core/limits.py`**: ASGI body-size limit. 1 MB for JSON; file limit + 1 MB for the upload
+  route. It counts chunked bodies as they stream.
+- **Migration `0002`**: `upload_batches`, `documents` and `jobs`, with RLS, composite foreign keys, and no
+  DELETE grant for the app role.
+- **Frontend**
+  - `pages/periods/`: `PeriodPage`, `Uploader` (one batch per drop, 3 uploads in parallel) and `Batches`
+    (polls while anything is "Checking"; page preview modal, download, retry).
+  - Period chips on the client page now link to the period page.
 
-**Infra and CI**
-- `docker-compose.yml` runs Postgres 18 only; the API and web app run natively.
-- `backend/.env.example`.
-- `.github/workflows/ci.yml`:
-  - backend: ruff, plus pytest on a Postgres 18 service
-  - frontend: API-type drift check, typecheck, oxlint, build
-
-### Key decisions this session (and why)
-- **Compose runs only Postgres.** It is simpler and reloads faster. The API and web app need no container in dev.
-- **No component library** (shadcn was dropped) and React Router instead of TanStack Router. About a dozen screens don't justify more.
-- **`alembic.ini` sets `prepend_sys_path = .` and `path_separator = os`.** Without the first, the `alembic` CLI can't import `app`; the second silences a deprecation warning.
-- **Alembic and the CLI read only `os.environ`.** Run them with `uv run --env-file .env …`.
-
-### How to run and test
-- Commands are in the README under Local development and Testing.
-- Integration tests need a **disposable** Postgres 18 and `TEST_PG_ADMIN_URL` (a superuser URL). They create and drop `gstin_test` and their own roles.
-- Results:
-  - Last local run: 45 passed, also with `-W error::DeprecationWarning`.
-  - CI: green.
-  - A one-off Playwright run of the full UI flow passed; it is not committed.
+### Tests
+- **Results:** 159 backend tests pass, also with `-W error::DeprecationWarning`; ruff is clean; the frontend
+  typecheck, lint and build pass; the API types are in sync.
+- **What they cover:**
+  - unit: intake, ZIP attacks, storage keys, clamd protocol against a fake server, rendering (encrypted,
+    corrupt, too many pages, bombs, EXIF, timeout, crash), settings guards
+  - integration: the upload flow, all refusals, limits including chunked bodies, idempotency, races,
+    duplicates, ZIP handling, malware, scanner-outage backoff then retry, tampered storage, roles, CSRF
+  - the cross-tenant 404 sweep, now including the new routes
+  - a 100-document batch (upload 0.7 s; processing 8.7 s)
+  - a real `python -m app.worker` subprocess, including SIGTERM
+- **Manual end-to-end run:** Playwright against real uvicorn, worker and Vite processes on a scratch database.
+  It passed: upload of a PDF, a photo, a scan, an encrypted PDF, a spoofed file and a ZIP, then statuses,
+  preview, download, "process anyway" and retry. The script is not committed; e2e is planned for M4.
+- **Bug found by the e2e run, now fixed and tested:** the worker process didn't import `app.models`, so
+  foreign keys failed at flush. In-process tests hid it. The real-worker test catches it, and fails without
+  the fix.
 
 ### Watch out for
-- **`docker-compose.yml` has never been run:** Docker wasn't running on the dev machine.
-- **The version is kept in four places:** `VERSION`, `backend/pyproject.toml`, `frontend/package.json` and the `version=` in `backend/app/main.py`. Bump them together. The patch number caps at 30, then the minor version rolls over.
-- **gh:** always run `GH_TOKEN=$(env -u GH_TOKEN gh auth token --user siritech-vkm) gh …`. Never switch the global account.
-  - Commit author: `siritech-vkm <365095896+siritech-vkm@users.noreply.github.com>`.
-  - Commit messages end with the Co-Authored-By trailer; PR bodies end with the Claude Code line.
+- **ClamAV has never actually run**: Docker isn't running on this machine, and CI doesn't start it. The
+  protocol is tested against a fake. Not verified:
+  - the compose service's healthcheck (`clamdcheck.sh`)
+  - `StreamMaxLength` (25M by default) against the 25 MB upload limit
+- **`RLIMIT_AS` of 2 GB on the render child** applies on Linux only, and is untested locally (macOS ignores
+  it). Watch the first CI run.
+- **The `jobs` table grows forever**: there is no cleanup of succeeded jobs yet. Add retention before
+  production.
+- **Logs use the plain format.** Worker lines carry job ids in the message text. Structured JSON logs come in M6.
+- **The version is kept in four places:** `VERSION`, `backend/pyproject.toml`, `frontend/package.json` and
+  `backend/app/main.py`.
+- **gh:** always run `GH_TOKEN=$(env -u GH_TOKEN gh auth token --user siritech-vkm) gh …`.
 
 ## 📋 To-Do List (Next Session)
 
-- [ ] When PR #5 merges, delete the local `m2/foundation` branch; the remote branch is deleted automatically.
-- [ ] **M3: upload, job queue, extraction.** Branch from `main`, bump to `0.4.0`.
-  - [ ] Decide local file storage. Recommended: a local folder behind the same storage interface as S3, instead of MinIO.
-  - [ ] Postgres job queue using `SELECT … FOR UPDATE SKIP LOCKED`, plus a worker process.
-  - [ ] Upload endpoint:
-    - check file type by content, not extension
-    - size and zip-bomb limits
-    - a malware-scan seam
-    - files are never executed
-  - [ ] Extraction provider seam (`fake` and `anthropic`) in the order QR, then text LLM, then vision LLM.
-    - Extraction runs are immutable; corrections go in a field-level log.
-    - Unknown values stay `None`; never invent one.
-  - [ ] Cost tracking and a synthetic eval set.
-- [ ] Later milestones:
-  - M4: classification, validation rules, review UI, maker-checker, Playwright e2e.
-  - M5: GSTR-1 V3.2.4 adapter. Open decision: report the invoice's tax amounts or computed ones.
-  - M6: infra.
+- [ ] Watch CI on the v0.4.0 PR. When it merges, delete the local branch.
+- [ ] Verify ClamAV for real when Docker is available. Upload the EICAR test string with `SCANNER=clamd`.
+- [ ] **M3 part 2 (v0.4.1):**
+  - [ ] Extraction provider seam (`fake` and `anthropic`). Read the `claude-api` skill and the docs first;
+    never choose a model from memory.
+  - [ ] Order: QR decode, then text LLM (when `text_chars` > 0), then vision LLM.
+  - [ ] `extraction_runs` are immutable; unknown values stay `None`.
+  - [ ] Cost tracking (`ai_usage`), and a synthetic eval set with field-level precision and recall.
+  - [ ] New job kind `document.extract`, enqueued when prepare reaches `queued`. Add `processing` and
+    `extracted` states.
+  - [ ] Needs an Anthropic API key from the owner for the paid eval run.
+- [ ] Retention or cleanup for finished jobs.
 - [ ] Deferred:
-  - [ ] Run the official offline tool in a Docker sandbox to generate golden files. Wait for the user to ask; Docker must be running.
-  - [ ] Breached-password check.
-  - [ ] Choose a license.
-  - [ ] GSTN API-portal schema, which wasn't obtained because of a bot challenge.
-- [ ] Edge cases to test next:
-  - [ ] session expiry while a modal is open (the 401 should go to sign-in)
-  - [ ] a version conflict (409) on concurrent client edits, as shown in the UI
-  - [ ] the last-admin demotion guard, as shown in the UI
-- [ ] Open questions for the CA firm are in `docs/questions-to-ca.md`; e-invoice policy and QRMP status are still unknown.
+  - Docker sandbox for the offline tool
+  - breached-password check
+  - licence choice (now unconstrained by AGPL)
+  - GSTN API-portal schema
+  - HEIC, TIFF and WebP uploads (rejected today with a clear message)
+- [ ] Open CA questions are in `docs/questions-to-ca.md`. Sample invoices (Q1.5) are still needed for a real
+  accuracy eval.
