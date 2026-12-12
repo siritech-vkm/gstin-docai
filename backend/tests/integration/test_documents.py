@@ -351,6 +351,28 @@ def test_malware_is_rejected_and_not_retryable(preparer, batch, monkeypatch, own
     assert r.status_code == 409 and r.json()["error"]["code"] == "DOCUMENT_NOT_RETRYABLE"
     # No page images were stored for a flagged file.
     assert preparer.get(f"{API}/documents/{d['id']}/pages/1").status_code == 404
+    # Nor can the flagged original be downloaded.
+    assert d["downloadable"] is False
+    r = preparer.get(f"{API}/documents/{d['id']}/content")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "NOT_DOWNLOADABLE"
+
+
+def test_only_scanned_clean_files_are_downloadable(preparer, batch, owner):
+    z = upload(
+        preparer,
+        batch["id"],
+        docs.zip_of({"a.pdf": docs.pdf("inside a zip")}),
+        name="b.zip",
+        ctype="application/zip",
+    ).json()
+    by_status = {d["status"]: d for d in z["documents"]}
+    container, child = by_status["expanded"], by_status["uploaded"]
+    for d in (container, child):  # nothing scanned yet; a container is never scanned
+        assert preparer.get(f"{API}/documents/{d['id']}/content").status_code == 409
+    drain()
+    assert doc(preparer, child["id"])["downloadable"] is True
+    assert preparer.get(f"{API}/documents/{child['id']}/content").status_code == 200
+    assert doc(preparer, container["id"])["downloadable"] is False
 
 
 def test_scanner_outage_retries_with_backoff_then_fails_then_user_retry_works(
@@ -406,6 +428,7 @@ def test_roles(world, preparer, batch):
         assert upload(who, batch["id"], data).status_code == 403
         assert who.post(f"{API}/periods/{batch['return_period_id']}/batches").status_code == 403
     d = upload(admin, batch["id"], data).json()["documents"][0]
+    drain()  # only scanned files can be downloaded
     for who in (reviewer, auditor):
         assert who.get(f"{API}/batches/{batch['id']}/documents").status_code == 200
         assert who.get(f"{API}/documents/{d['id']}/content").status_code == 200
@@ -434,6 +457,7 @@ def test_document_listing_is_complete_and_ordered(preparer, batch):
 
 def test_download_filename_is_safe(preparer, batch):
     d = upload(preparer, batch["id"], docs.pdf("name"), '../../evil"; filename=x.exe').json()["documents"][0]
+    drain()  # only scanned files can be downloaded
     cd = preparer.get(f"{API}/documents/{d['id']}/content").headers["content-disposition"]
     assert (
         cd.startswith("attachment; filename*=UTF-8''") and '"' not in cd and ";" not in cd.split("''", 1)[1]
@@ -464,6 +488,7 @@ def test_upload_does_not_block_and_100_documents_process(preparer, batch, owner)
 def test_content_streams_large_files(preparer, batch):
     data = _blob(5 * 1024 * 1024, "large")
     d = upload(preparer, batch["id"], data).json()["documents"][0]
+    drain()  # only scanned files can be downloaded
     r = preparer.get(f"{API}/documents/{d['id']}/content")
     assert r.status_code == 200 and hashlib.sha256(r.content).digest() == hashlib.sha256(data).digest()
     assert io.BytesIO(r.content).read(5) == b"%PDF-"

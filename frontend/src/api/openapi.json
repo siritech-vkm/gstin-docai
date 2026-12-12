@@ -514,6 +514,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "downloadable": {
+            "description": "The original passed the malware scan and can be downloaded",
+            "title": "Downloadable",
+            "type": "boolean"
+          },
           "duplicate_of_id": {
             "anyOf": [
               {
@@ -640,6 +645,7 @@
           "page_count",
           "pages",
           "status",
+          "downloadable",
           "failure_code",
           "failure_detail",
           "version",
@@ -2287,7 +2293,7 @@
   },
   "info": {
     "title": "gstin-docai API",
-    "version": "0.4.3"
+    "version": "0.4.4"
   },
   "openapi": "3.1.0",
   "paths": {

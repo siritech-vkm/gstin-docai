@@ -25,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="gstin-docai API", version="0.4.3", openapi_url=f"{API_PREFIX}/openapi.json",
+    app = FastAPI(title="gstin-docai API", version="0.4.4", openapi_url=f"{API_PREFIX}/openapi.json",
                   docs_url=f"{API_PREFIX}/docs", redoc_url=None)  # fmt: skip
     errors.install(app)
     app.add_middleware(BodyLimit, upload_path=rf"{API_PREFIX}/batches/[^/]+/files")

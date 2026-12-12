@@ -33,6 +33,17 @@ def _stream(f: BinaryIO) -> Iterator[bytes]:
             yield chunk
 
 
+def _batch_costs(db: Db, batch_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[Decimal, bool]]:
+    """AI cost per batch, from per-document costs: each module reads only its own tables."""
+    docs = service.batch_document_ids(db, batch_ids)
+    per_doc = extraction.document_costs(db, [d for ids in docs.values() for d in ids])
+    out = {}
+    for b, ids in docs.items():
+        parts = [per_doc[d] for d in ids if d in per_doc]
+        out[b] = (sum((c for c, _ in parts), Decimal(0)), all(ok for _, ok in parts))
+    return out
+
+
 @router.post("/periods/{period_id}/batches", response_model=BatchOut, status_code=201)
 def create_batch(period_id: uuid.UUID, p: CanWriteDocuments, db: Db) -> BatchOut:
     b = service.create_batch(db, p, period_id)
@@ -43,14 +54,14 @@ def create_batch(period_id: uuid.UUID, p: CanWriteDocuments, db: Db) -> BatchOut
 def list_batches(period_id: uuid.UUID, _: CanRead, db: Db) -> list[BatchOut]:
     batches = service.list_batches(db, period_id)
     ids = [b.id for b in batches]
-    counts, costs = service.batch_counts(db, ids), extraction.batch_costs(db, ids)
+    counts, costs = service.batch_counts(db, ids), _batch_costs(db, ids)
     return [_batch_out(b, counts[b.id], costs[b.id]) for b in batches]
 
 
 @router.get("/batches/{batch_id}", response_model=BatchOut)
 def get_batch(batch_id: uuid.UUID, _: CanRead, db: Db) -> BatchOut:
     b = service.get_batch(db, batch_id)
-    return _batch_out(b, service.batch_counts(db, [b.id])[b.id], extraction.batch_costs(db, [b.id])[b.id])
+    return _batch_out(b, service.batch_counts(db, [b.id])[b.id], _batch_costs(db, [b.id])[b.id])
 
 
 @router.post(

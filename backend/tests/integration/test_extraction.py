@@ -130,12 +130,15 @@ def test_text_that_yields_nothing_is_retried_as_images(preparer, batch, fake, ow
     assert [r[0] for r in runs(owner)] == ["text_llm", "vision_llm"]
 
 
-def test_a_file_with_no_invoice_is_extracted_with_none(preparer, batch, fake):
+def test_a_file_with_no_invoice_needs_attention(preparer, batch, fake):
+    """A missed scan and a cover letter look the same: never count it as completed."""
     fake.respond = lambda req: {"invoices": []}
     d = upload(preparer, batch["id"], docs.pdf("a cover letter")).json()["documents"][0]
     run_all()
-    assert doc(preparer, d["id"])["status"] == "extracted"
+    got = doc(preparer, d["id"])
+    assert (got["status"], got["failure_code"]) == ("failed", "NO_INVOICES_FOUND")
     assert preparer.get(f"{API}/documents/{d['id']}/invoices").json() == []
+    assert preparer.get(f"{API}/dashboard").json()["attention"] == 1
 
 
 def test_einvoice_qr_fills_and_cross_checks(preparer, batch, fake):
@@ -172,6 +175,34 @@ def test_arithmetic_failure_escalates_once(preparer, batch, fake, env, owner):
     inv = preparer.get(f"{API}/documents/{d['id']}/invoices").json()[0]
     assert inv["total_value"] == "1180.00" and inv["flags"] == []
     assert [r[2] for r in runs(owner)] == ["claude-opus-5-5", "claude-fable-5-2"]
+
+
+def test_failed_escalation_keeps_the_first_answer_flagged(preparer, batch, fake, env, owner):
+    env(EXTRACTION_ESCALATION_MODEL="claude-fable-5-2")
+
+    def respond(req: ExtractionRequest):
+        if req.model == "claude-fable-5-2":
+            return ProviderFailed("EXTRACTION_TRUNCATED", "too long")
+        return {"invoices": [invoice(taxable_value="1000.00", igst="180.00", total_value="999.00")]}
+
+    fake.respond = respond
+    d = upload(preparer, batch["id"], docs.pdf("escalation fails here")).json()["documents"][0]
+    run_all()
+    assert doc(preparer, d["id"])["status"] == "extracted"
+    inv = preparer.get(f"{API}/documents/{d['id']}/invoices").json()[0]
+    codes = {f["code"] for f in inv["flags"]}
+    assert inv["total_value"] == "999.00" and {"TOTAL_MISMATCH", "ESCALATION_FAILED"} <= codes
+
+
+def test_nul_in_reply_is_invalid_and_still_recorded(preparer, batch, fake, owner):
+    fake.respond = lambda req: {"invoices": [invoice(supplier_name="AC\x00ME")]}
+    d = upload(preparer, batch["id"], docs.pdf("a broken text layer from some billing tool")).json()[
+        "documents"
+    ][0]
+    run_all()
+    assert doc(preparer, d["id"])["failure_code"] == "EXTRACTION_INVALID_OUTPUT"
+    assert runs(owner)[0][:2] == ("text_llm", "invalid")
+    assert owner.scalar(text("select count(*) from ai_usage")) == 1  # the spend is on record
 
 
 def test_invalid_reply_fails_and_retry_skips_preparation(preparer, batch, fake, owner):

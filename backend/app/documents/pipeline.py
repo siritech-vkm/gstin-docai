@@ -124,7 +124,10 @@ def run_prepare(db: Session, job: Job, *, settings: Settings, storage: Storage, 
         return
     assert d.storage_key and d.mime and d.sha256
     key, mime, sha = d.storage_key, d.mime, d.sha256
-    db.rollback()  # no transaction is held open during the scan and rendering
+    firm_id, doc_id = d.firm_id, d.id
+    # No transaction is held open during the scan and rendering. Only the locals above are used until the
+    # document is locked again: reading `d` after rollback would silently open a new transaction.
+    db.rollback()
 
     with tempfile.TemporaryDirectory(prefix="gstin-prepare-") as tmp:
         work = Path(tmp)
@@ -145,10 +148,10 @@ def run_prepare(db: Session, job: Job, *, settings: Settings, storage: Storage, 
                     try:
                         for pg in render.pages:
                             n = pg["n"]
-                            storage.put_file(key_for(d.firm_id, d.id, f"pages/{n}.png"), out / f"{n}.png")
+                            storage.put_file(key_for(firm_id, doc_id, f"pages/{n}.png"), out / f"{n}.png")
                             txt = out / f"{n}.txt"
                             if txt.is_file():
-                                storage.put_file(key_for(d.firm_id, d.id, f"pages/{n}.txt"), txt)
+                                storage.put_file(key_for(firm_id, doc_id, f"pages/{n}.txt"), txt)
                     except OSError as exc:
                         raise TransientError("storage write failed") from exc
 

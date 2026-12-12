@@ -3,9 +3,14 @@
 Runs one job at a time. Scale by running more worker processes. SKIP LOCKED plus leases make that
 safe (architecture doc §1). SIGTERM and SIGINT finish the current job, then exit.
 
-Any exception from a handler is retried with exponential backoff until the job's `max_attempts`. Then
-the handler's `give_up` records a user-visible failure. A job whose lease expired more times than
-`max_attempts` allows (for example, the worker was killed mid-job each time) is given up on the same way.
+Transient errors (network, scanner, database connection, storage I/O) are retried with exponential backoff
+until the job's `max_attempts`; then the handler's `give_up` records a user-visible failure. Any other
+exception is a defect or bad data that a retry cannot fix: it is given up on at once, so a paid model call is
+not repeated for nothing. While a handler runs, a heartbeat thread keeps renewing the lease, so a long job is
+not taken over by another worker. A job whose lease expired more times than `max_attempts` allows (for
+example, the worker was killed mid-job each time) is given up on the same way.
+
+Errors are stored and logged by type only: database errors can carry row values (invoice data).
 """
 
 import logging
@@ -17,13 +22,14 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 import app.models  # noqa: F401  (registers every table, so foreign keys resolve at flush time)
 from app.core.config import get_settings
 from app.core.db import bind_tenant, new_session
 from app.documents import pipeline
-from app.documents.scanner import get_scanner
+from app.documents.scanner import ScannerUnavailable, get_scanner
 from app.documents.storage import get_storage
 from app.extraction import pipeline as extraction
 from app.extraction.provider import get_provider
@@ -68,6 +74,56 @@ class LeaseLost(Exception):
     pass
 
 
+TRANSIENT: tuple[type[BaseException], ...] = (
+    pipeline.TransientError,
+    extraction.TransientError,
+    ScannerUnavailable,
+    OperationalError,
+    InterfaceError,
+)
+
+
+def error_text(exc: BaseException) -> str:
+    """What may be stored in jobs.last_error and logs: the type, plus our own transient messages, which
+    never carry document content."""
+    if isinstance(exc, (pipeline.TransientError, extraction.TransientError, ScannerUnavailable)):
+        return f"{type(exc).__name__}: {exc}"[:1000]
+    return type(exc).__name__
+
+
+class Heartbeat:
+    """Renews a job's lease every third of the lease period, in its own session, until stopped."""
+
+    def __init__(self, claim: jobs.Claim, worker_id: str, lease_seconds: int) -> None:
+        self.claim, self.worker_id, self.lease_seconds = claim, worker_id, lease_seconds
+        self.lost = False
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name=f"lease-{claim.job_id}", daemon=True)
+
+    def __enter__(self) -> "Heartbeat":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        self._thread.join()
+
+    def _run(self) -> None:
+        while not self._stop.wait(max(self.lease_seconds / 3, 1)):
+            try:
+                with new_session() as db:
+                    bind_tenant(db, self.claim.firm_id)
+                    ok = jobs.renew(db, self.claim.job_id, self.worker_id, self.lease_seconds)
+                    db.commit()
+            except Exception:
+                log.warning("job=%s: lease renewal failed; will try again", self.claim.job_id, exc_info=False)
+                continue
+            if not ok:
+                self.lost = True
+                log.warning("job=%s: lease taken over by another worker", self.claim.job_id)
+                return
+
+
 def new_worker_id() -> str:
     return f"{socket.gethostname()[:100]}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
@@ -97,7 +153,8 @@ def run_once(worker_id: str, handlers: dict[str, Handler]) -> bool:
             return True
 
         try:
-            handler.run(db, job)
+            with Heartbeat(c, worker_id, s.job_lease_seconds):
+                handler.run(db, job)
             if not jobs.mark_succeeded(db, c.job_id, worker_id):
                 raise LeaseLost("lease lost before completion")
             db.commit()
@@ -109,13 +166,17 @@ def run_once(worker_id: str, handlers: dict[str, Handler]) -> bool:
             db.rollback()
             job = db.get(Job, c.job_id, populate_existing=True)
             assert job is not None
-            error = f"{type(exc).__name__}: {exc}"
-            if job.attempts >= job.max_attempts:
-                log.error("%s: failed permanently", tag, exc_info=True)
+            error = error_text(exc)
+            if not isinstance(exc, TRANSIENT):
+                log.error("%s: failed with %s; not retried", tag, error)
+                handler.give_up(db, job, exc)
+                ok = jobs.mark_failed(db, job.id, worker_id, error)
+            elif job.attempts >= job.max_attempts:
+                log.error("%s: failed permanently: %s", tag, error)
                 handler.give_up(db, job, exc)
                 ok = jobs.mark_failed(db, job.id, worker_id, error)
             else:
-                log.warning("%s: failed; will retry", tag, exc_info=True)
+                log.warning("%s: failed; will retry: %s", tag, error)
                 ok = jobs.mark_retry(db, job, worker_id, error)
             if ok:
                 db.commit()

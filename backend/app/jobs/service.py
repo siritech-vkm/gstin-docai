@@ -70,6 +70,14 @@ def _owned(job_id: uuid.UUID, worker_id: str):
     )
 
 
+def renew(db: Session, job_id: uuid.UUID, worker_id: str, lease_seconds: int) -> bool:
+    """Extend a running job's lease. False when another worker owns it now (the lease was lost)."""
+    res = db.execute(
+        _owned(job_id, worker_id).values(locked_until=func.now() + timedelta(seconds=lease_seconds))
+    )
+    return res.rowcount == 1  # type: ignore[attr-defined]
+
+
 def mark_succeeded(db: Session, job_id: uuid.UUID, worker_id: str) -> bool:
     """False when the lease was lost: the caller must roll back its work."""
     res = db.execute(

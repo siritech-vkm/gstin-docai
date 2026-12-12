@@ -60,7 +60,10 @@ def bind_tenant(db: Session, firm_id: uuid.UUID) -> None:
 @lru_cache
 def engine() -> Engine:
     s = get_settings()
-    return create_engine(s.database_url.get_secret_value(), pool_pre_ping=True, pool_size=5, max_overflow=5)
+    return create_engine(
+        s.database_url.get_secret_value(), pool_pre_ping=True, pool_size=5, max_overflow=5,
+        hide_parameters=True,  # errors and logs must not carry row values (invoice data, password hashes)
+    )  # fmt: skip
 
 
 @lru_cache

@@ -6,7 +6,6 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.documents.models import Document
 from app.extraction.models import AiUsage, Invoice, InvoiceLineItem
 
 
@@ -27,16 +26,14 @@ def document_invoices(db: Session, document_id: uuid.UUID) -> list[tuple[Invoice
     return [(i, lines[i.id]) for i in invoices]
 
 
-def batch_costs(db: Session, batch_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[Decimal, bool]]:
-    """(known cost in USD, whether every call had a price) per batch."""
+def document_costs(db: Session, document_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[Decimal, bool]]:
+    """(known cost in USD, whether every call had a price) per document that has AI usage."""
+    if not document_ids:
+        return {}
     rows = db.execute(
-        select(Document.batch_id, func.coalesce(func.sum(AiUsage.cost_usd), 0),
+        select(AiUsage.document_id, func.coalesce(func.sum(AiUsage.cost_usd), 0),
                func.bool_and(AiUsage.cost_usd.is_not(None)))
-        .join(Document, Document.id == AiUsage.document_id)
-        .where(Document.batch_id.in_(batch_ids))
-        .group_by(Document.batch_id)
+        .where(AiUsage.document_id.in_(document_ids))
+        .group_by(AiUsage.document_id)
     )  # fmt: skip
-    out: dict[uuid.UUID, tuple[Decimal, bool]] = {b: (Decimal(0), True) for b in batch_ids}
-    for batch_id, total, complete in rows:
-        out[batch_id] = (Decimal(total), bool(complete))
-    return out
+    return {doc_id: (Decimal(total), bool(complete)) for doc_id, total, complete in rows}

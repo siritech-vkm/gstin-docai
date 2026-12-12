@@ -114,8 +114,9 @@ class AnthropicProvider:
     name = "anthropic"
 
     def __init__(
-        self, *, api_key: str | None, effort: str, max_output_tokens: int, timeout_seconds: float
-    ) -> None:
+        self, *, api_key: str | None, effort: str, max_output_tokens: int, timeout_seconds: float,
+        deadline_seconds: float = 1200,
+    ) -> None:  # fmt: skip
         import anthropic
 
         self._anthropic = anthropic
@@ -123,6 +124,8 @@ class AnthropicProvider:
         self._client = anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=timeout_seconds)
         self._effort = effort
         self._max_tokens = max_output_tokens
+        # The HTTP timeout bounds the gap between streamed chunks, not the whole call; this bounds the whole call.
+        self._deadline = deadline_seconds
 
     def extract(self, req: ExtractionRequest) -> ExtractionResult:
         a = self._anthropic
@@ -143,6 +146,9 @@ class AnthropicProvider:
         try:
             # Streaming: long outputs (many invoices in one file) would otherwise hit HTTP timeouts.
             with self._client.beta.messages.stream(**params) as stream:
+                for _ in stream:
+                    if time.monotonic() - started > self._deadline:
+                        raise ProviderTransient(f"no complete answer within {int(self._deadline)} s")
                 msg = stream.get_final_message()
         except (a.RateLimitError, a.InternalServerError, a.APIConnectionError, a.AuthenticationError,
                 a.PermissionDeniedError) as exc:  # fmt: skip
@@ -214,7 +220,8 @@ def get_provider() -> ExtractionProvider:
     if s.extraction_provider == "fake":
         return FakeProvider()
     key = s.anthropic_api_key.get_secret_value() if s.anthropic_api_key else None
-    # Leave a minute of the job lease for writing results; past it the job would be claimed twice.
-    timeout = max(60, s.job_lease_seconds - 60)
+    # The worker renews the job lease while this runs, so these bound only a stalled or runaway call.
     return AnthropicProvider(api_key=key, effort=s.extraction_effort,
-                             max_output_tokens=s.extraction_max_output_tokens, timeout_seconds=timeout)  # fmt: skip
+                             max_output_tokens=s.extraction_max_output_tokens,
+                             timeout_seconds=s.extraction_stall_seconds,
+                             deadline_seconds=s.extraction_call_deadline_seconds)  # fmt: skip

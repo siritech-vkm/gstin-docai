@@ -146,7 +146,10 @@ def upload(
     batch row is locked, so concurrent uploads to one batch only serialise for the final insert.
     """
     batch = get_batch(db, batch_id)
-    db.rollback()  # do not hold a snapshot/transaction open during the slow part
+    # Copy what is needed, then end the transaction for the slow part. Reading an attribute after rollback
+    # would silently start a new one (rollback expires loaded objects), so only these locals are used below.
+    b_id, reg_id, period_id = batch.id, batch.registration_id, batch.return_period_id
+    db.rollback()
 
     with tempfile.TemporaryDirectory(prefix="gstin-upload-") as tmp:
         work = Path(tmp)
@@ -162,19 +165,20 @@ def upload(
 
         existing = db.scalar(
             select(Document).where(
-                Document.batch_id == batch.id,
+                Document.batch_id == b_id,
                 Document.sha256 == top.sha256,
                 Document.parent_document_id.is_(None),
             )
         )
         if existing is not None:
             return False, [existing, *_children(db, existing.id)]
+        db.rollback()  # end the read's transaction before expansion and storage writes
 
         name = intake.clean_filename(filename)
         entries = intake.expand_zip(top.path, work, _limits(settings)) if mime == intake.ZIP else []
 
-        base = dict(firm_id=p.firm_id, batch_id=batch.id, registration_id=batch.registration_id,
-                    return_period_id=batch.return_period_id, uploaded_by=p.user_id, version=1)  # fmt: skip
+        base = dict(firm_id=p.firm_id, batch_id=b_id, registration_id=reg_id,
+                    return_period_id=period_id, uploaded_by=p.user_id, version=1)  # fmt: skip
         top_id = uuid7()
         top_doc = Document(id=top_id, original_filename=name, sha256=top.sha256, mime=mime, size_bytes=top.size,
                            storage_key=key_for(p.firm_id, top_id, "original"),
@@ -200,7 +204,7 @@ def upload(
                 if item.src is not None and item.doc.storage_key:
                     storage.put_file(item.doc.storage_key, item.src)
                     stored.append(item.doc.storage_key)
-            return True, _commit_upload(db, p, batch.id, planned, top.size, settings)
+            return True, _commit_upload(db, p, b_id, planned, top.size, settings)
         except BaseException as exc:
             db.rollback()
             for key in stored:
@@ -211,7 +215,7 @@ def upload(
             if isinstance(exc, IntegrityError) and getattr(exc.orig, "sqlstate", None) == "23505":
                 # The same file was uploaded concurrently to this batch: return the winner's documents.
                 winner = db.scalar(
-                    select(Document).where(Document.batch_id == batch.id, Document.sha256 == top.sha256,
+                    select(Document).where(Document.batch_id == b_id, Document.sha256 == top.sha256,
                                            Document.parent_document_id.is_(None))
                 )  # fmt: skip
                 if winner is not None:
@@ -291,6 +295,8 @@ def open_original(
     d = get_document(db, document_id)
     if d.storage_key is None:
         raise not_found("Document content")
+    if not d.downloadable:
+        raise conflict("NOT_DOWNLOADABLE", "Only files that passed the malware scan can be downloaded")
     try:
         f = storage.open(d.storage_key)
     except StorageError as exc:
@@ -349,3 +355,14 @@ def status_totals(db: Session) -> dict[str, int]:
         .group_by(Document.status)
     )
     return {s: n for s, n in rows}
+
+
+def batch_document_ids(db: Session, batch_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Document ids per batch (every batch in the input appears, possibly with none)."""
+    out: dict[uuid.UUID, list[uuid.UUID]] = {b: [] for b in batch_ids}
+    if batch_ids:
+        for batch_id, doc_id in db.execute(
+            select(Document.batch_id, Document.id).where(Document.batch_id.in_(batch_ids))
+        ):
+            out[batch_id].append(doc_id)
+    return out

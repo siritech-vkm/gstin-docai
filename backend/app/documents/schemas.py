@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.documents.models import DocumentStatus
 
@@ -27,6 +27,7 @@ class DocumentOut(BaseModel):
     page_count: int | None
     pages: list[PageOut] | None
     status: DocumentStatus
+    downloadable: bool = Field(description="The original passed the malware scan and can be downloaded")
     failure_code: str | None
     failure_detail: str | None
     version: int

@@ -133,25 +133,64 @@ def test_handler_runs_under_the_jobs_firm_only(world, owner):
     assert all(visible == 1 for _, visible in seen)  # each handler saw only its own firm's job
 
 
-def test_unexpected_errors_retry_then_give_up_once(firm, owner):
+def test_unexpected_errors_are_not_retried(firm, owner):
+    """A bug or bad data fails the same way every time: give up at once, store only the type."""
     _enqueue(firm, 1)
     gave_up: list[str] = []
 
     def boom(db, job):
-        raise RuntimeError("bug")
+        raise RuntimeError("supplier ACME 12,345.00")  # stands in for a message carrying document data
 
-    handlers = {"test.noop": Handler(run=boom, give_up=lambda db, job, exc: gave_up.append(str(exc)))}
+    handlers = {
+        "test.noop": Handler(run=boom, give_up=lambda db, job, exc: gave_up.append(type(exc).__name__))
+    }
+    assert run_once("w", handlers)
+    assert not run_once("w", handlers)
+    row = owner.execute(text("select status, attempts, last_error from jobs")).one()
+    assert (row.status, row.attempts, row.last_error) == ("failed", 1, "RuntimeError")
+    assert gave_up == ["RuntimeError"]
+
+
+def test_transient_errors_retry_then_give_up_once(firm, owner):
+    from app.documents.pipeline import TransientError
+
+    _enqueue(firm, 1)
+    gave_up: list[str] = []
+
+    def flaky(db, job):
+        raise TransientError("storage read failed")
+
+    handlers = {"test.noop": Handler(run=flaky, give_up=lambda db, job, exc: gave_up.append(str(exc)))}
     for _ in range(5):
         assert run_once("w", handlers)
         owner.execute(text("update jobs set run_after = now()"))
         owner.commit()
     assert not run_once("w", handlers)
-    row = owner.execute(
-        text("select status, attempts, last_error, finished_at is not null as done from jobs")
-    ).one()
-    assert (row.status, row.attempts, row.done) == ("failed", 5, True)
-    assert row.last_error == "RuntimeError: bug"
-    assert gave_up == ["bug"]
+    row = owner.execute(text("select status, attempts, last_error from jobs")).one()
+    assert (row.status, row.attempts) == ("failed", 5)
+    assert row.last_error == "TransientError: storage read failed"
+    assert gave_up == ["storage read failed"]
+
+
+def test_heartbeat_keeps_a_long_job_from_being_taken_over(firm, owner, monkeypatch):
+    import time
+
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "job_lease_seconds", 3)
+    _enqueue(firm, 1)
+    seen: list[str] = []
+
+    def slow(db, job):
+        time.sleep(4.5)  # longer than the lease: only renewals keep it ours
+        with new_session() as other:
+            seen.append("stolen" if jobs.claim(other, worker_id="thief", lease_seconds=60, kinds=["test.noop"])
+                        else "kept")  # fmt: skip
+
+    handlers = {"test.noop": Handler(run=slow, give_up=lambda *a: None)}
+    assert run_once("w", handlers)
+    assert seen == ["kept"]
+    assert owner.scalar(text("select status from jobs")) == "succeeded"
 
 
 def test_backoff_grows_and_is_capped():
