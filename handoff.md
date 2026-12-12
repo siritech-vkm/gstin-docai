@@ -4,8 +4,8 @@
 
 - **Objective:** M3 part 1 (v0.4.0): upload intake, job queue, worker, malware-scan seam, page preparation, and
   the upload UI.
-- **Status:** ✅ Implemented and tested locally; PR opened as "v0.4.0 — M3 part 1: …" on branch
-  `m3/upload-extraction`. Not merged.
+- **Status:** ✅ Implemented and tested locally; PR #6 is open as "v0.4.0 — M3 part 1: …" on branch
+  `m3/upload-extraction`, with green CI. Not merged.
 - **Milestones:** M0, M1 and M2 (PR #5) are merged. M3 part 1 is in review. M3 part 2 (extraction) is next.
 
 Standing rules are in [`CLAUDE.md`](CLAUDE.md). The design is in
@@ -79,8 +79,8 @@ record this session's choices.
   protocol is tested against a fake. Not verified:
   - the compose service's healthcheck (`clamdcheck.sh`)
   - `StreamMaxLength` (25M by default) against the 25 MB upload limit
-- **`RLIMIT_AS` of 2 GB on the render child** applies on Linux only, and is untested locally (macOS ignores
-  it). Watch the first CI run.
+- **`RLIMIT_AS` of 2 GB on the render child** applies on Linux only (macOS ignores it). Verified on CI:
+  Linux, 159 passed.
 - **The `jobs` table grows forever**: there is no cleanup of succeeded jobs yet. Add retention before
   production.
 - **Logs use the plain format.** Worker lines carry job ids in the message text. Structured JSON logs come in M6.
@@ -90,7 +90,7 @@ record this session's choices.
 
 ## 📋 To-Do List (Next Session)
 
-- [ ] Watch CI on the v0.4.0 PR. When it merges, delete the local branch.
+- [ ] PR #6 (v0.4.0) has green CI and is awaiting review and merge. When it merges, delete the local branch.
 - [ ] Verify ClamAV for real when Docker is available. Upload the EICAR test string with `SCANNER=clamd`.
 - [ ] **M3 part 2 (v0.4.1):**
   - [ ] Extraction provider seam (`fake` and `anthropic`). Read the `claude-api` skill and the docs first;
