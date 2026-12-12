@@ -60,8 +60,8 @@ def test_every_route_with_an_id_returns_404_across_tenants(two_firms, app):
     checked = 0
     for template, ops in app.openapi()["paths"].items():
         params = re.findall(r"{(\w+)}", template)
-        if not params:
-            continue
+        if not params or template.startswith(f"{API}/platform/"):
+            continue  # platform routes cross firms by design; covered in test_identity.py
         missing = [p for p in params if p not in b_ids]
         assert not missing, f"add a firm-B fixture id for {missing} ({template}) to this test"
         path = template.format(**b_ids)

@@ -5,9 +5,10 @@ extracts them, classifies each invoice into the right GSTR-1 section and checks 
 rules. Staff review the exceptions beside the original document, and a second person approves the return.
 The output is JSON and Excel ready for the GST offline tool.
 
-> **Status: M2 — foundation.** Sign-in with MFA, users and roles, clients, GST registrations, return periods
-> and the audit log work end to end. Document upload and extraction (M3) come next. See the
-> [roadmap](#roadmap).
+> **Status: M3 done (v0.4.3).** Sign-in by firm code and login name with 2FA, users and roles, a platform
+> super-admin, clients, GST registrations, return periods, the audit log, document upload, AI extraction
+> with deterministic checks, and a firm dashboard work end to end. Classification, validation and review
+> (M4) come next. See the [roadmap](#roadmap).
 
 ---
 
@@ -184,7 +185,9 @@ uv sync
 cp .env.example .env                         # then set MFA_ENCRYPTION_KEY (the file says how)
 uv run --env-file .env alembic upgrade head  # runs as the owner role
 uv run --env-file .env python -m app.cli create-firm \
-  --name "Demo CA Firm" --slug demo --admin-email admin@example.com --admin-name "Demo Admin"
+  --name "Demo CA Firm" --slug demo --admin-login admin --admin-email admin@example.com --admin-name "Demo Admin"
+# optional: a platform super-admin, who signs in with firm code "platform" and manages every firm
+uv run --env-file .env python -m app.cli create-platform-admin --login ops --email ops@example.com --name "Ops"
                                              # prompts for the admin's initial password
 uv run --env-file .env uvicorn app.main:app --reload --port 8000
 
@@ -207,8 +210,8 @@ docker compose --profile scan up -d --wait   # ClamAV; the first start downloads
 # then set SCANNER=clamd in backend/.env and restart the worker
 ```
 
-Sign in as the admin. You will be asked to choose a new password and then to enrol an authenticator app,
-because TOTP is mandatory for admins and reviewers.
+Sign in with firm code `demo`, login `admin`. You will be asked to choose a new password and then to enrol
+an authenticator app, because 2FA is mandatory for admins and reviewers.
 
 | Service | URL |
 |---|---|
@@ -236,7 +239,10 @@ Nothing secret is committed; [`backend/.env.example`](backend/.env.example) hold
 | `COOKIE_SECURE` | Default `true`. Set `false` only for local http |
 | `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS` | Session limits (defaults 30 min / 12 h) |
 | `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES` | Lockout policy (defaults 5 / 15 min) |
-| `BOOTSTRAP_ADMIN_PASSWORD` | Optional, for `app.cli create-firm` in scripts. Otherwise it prompts |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Optional, for `app.cli create-firm` and `create-platform-admin` in scripts. Otherwise it prompts |
+| `SMS_PROVIDER` | `disabled` (default: firms cannot choose SMS) or `fake` (tests; refused in production). The AWS SNS sender is pending, see architecture decision 19 |
+| `SMS_OTP_TEMPLATE` | SMS text, must contain `{code}`. In India it must match the DLT-registered template exactly |
+| `OTP_TTL_SECONDS`, `OTP_RESEND_SECONDS`, `OTP_MAX_PER_HOUR`, `OTP_MAX_ATTEMPTS` | SMS code limits (defaults 300 s, 60 s, 5, 5) |
 | `STORAGE_DIR` | Folder for originals and page images, shared by the API and every worker. Required in production |
 | `SCANNER` | `clamd` (default) or `disabled`. `disabled` is refused when `ENV=production` |
 | `CLAMD_HOST`, `CLAMD_PORT`, `CLAMD_TIMEOUT_SECONDS` | clamd address (defaults `127.0.0.1`, `3310`, 60 s). clamd's `StreamMaxLength` must be at least the file limit |
@@ -287,9 +293,15 @@ The exact tool version we target is confirmed in M1 from the official portal.
 
 ## Security
 
-- Passwords hashed with argon2id. **TOTP is mandatory for Admin and Reviewer.** Sessions are server-side and
-  revoked immediately on logout or deactivation.
-- Four roles: **Firm Admin, Preparer, Reviewer, Auditor (read-only)**, enforced on the backend.
+- Sign-in is firm code + login name + password. Login names are unique within a firm; several logins may
+  share an email. Passwords hashed with argon2id. Sessions are server-side and revoked immediately on
+  logout, deactivation, role change or phone change.
+- **2FA is mandatory for Admin, Reviewer and Super-admin.** Each firm chooses the method (authenticator
+  app, SMS code, or either) and whether Preparers and Auditors must use it. SMS codes are hashed, expire in
+  5 minutes, allow 5 guesses, at most one a minute and five an hour, and wrong codes count toward lockout.
+- Four firm roles: **Firm Admin, Preparer, Reviewer, Auditor (read-only)**, enforced on the backend. A
+  **platform super-admin** (operator firm, created only by the CLI) manages firms, their logins, phones and
+  2FA policy, but sees no client data. Its changes are logged in the target firm's audit log.
 - Uploads: file type checked by content, size and zip-bomb limits, ClamAV, processing isolated in workers.
 - TLS everywhere. RDS and S3 are encrypted with KMS. Documents are served only through authorised API calls.
 - Logs carry ids only: no invoice values, GSTINs or names.
@@ -314,6 +326,9 @@ against a Postgres service container.
 What is covered today:
 
 - GSTIN, UIN, TDS and NRTP check digits, pinned against the official algorithm
+- identity: same login in two firms, shared emails, firm 2FA policy, SMS codes (flow, expiry, single use,
+  rate limits, hashing), SMS-only without a phone, super-admin limits, created_by, and the 0004 backfill
+  with a downgrade/upgrade round trip
 - auth: lockout, MFA, replay protection, session idle and absolute expiry, CSRF and origin checks, roles
 - clients, registrations and periods, including the PAN-to-GSTIN and QRMP rules; client search by name,
   PAN or GSTIN with LIKE wildcards in the search text taken literally
@@ -363,6 +378,7 @@ It is recorded per schema version, not skipped.
 | M1 | GSTN spike: official schema and JSON spec (offline-tool import check deferred) | ✅ done |
 | M2 | Foundation: auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | ✅ done |
 | M3 | **Part 1 (v0.4.0):** upload, ZIP intake, dedupe, malware scan, job queue, worker, page preparation, upload UI. **Part 2 (v0.4.1):** extraction (QR, text or images, Claude structured output, deterministic checks), cost tracking, eval harness | ✅ done |
+| Identity (v0.4.3) | Login names per firm, firm 2FA policy, SMS codes (sender pending), platform super-admin, created_by on records | ✅ done (SNS sender pending) |
 | UI (v0.4.2) | Firm dashboard (completed, in flight, needing attention per return period), client search by name, trade name, PAN or GSTIN, light and dark themes, build number in the footer | ✅ done |
 | M4 | Classification, validation engine, review UI, maker-checker | ⏳ |
 | M5 | GSTR-1 output from approved data, reports | ⏳ |

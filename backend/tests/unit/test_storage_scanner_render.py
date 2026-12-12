@@ -139,6 +139,7 @@ def test_parse_reply_without_stream_prefix():
 def _settings(**kw):
     # Explicit values: the integration conftest sets SCANNER and EXTRACTION_PROVIDER in the environment.
     kw.setdefault("extraction_provider", "anthropic")
+    kw.setdefault("sms_provider", "disabled")
     return Settings(database_url="postgresql://x", mfa_encryption_key="k", **kw)
 
 
@@ -153,6 +154,13 @@ def test_fake_extraction_provider_is_refused_in_production():
     with pytest.raises(ValidationError, match="EXTRACTION_PROVIDER=fake"):
         _settings(env="production", scanner="clamd", storage_dir="/srv/docs", extraction_provider="fake")
     assert _settings(env="test", extraction_provider="fake").extraction_provider == "fake"
+
+
+def test_fake_sms_is_refused_in_production_and_template_needs_code():
+    with pytest.raises(ValidationError, match="SMS_PROVIDER=fake"):
+        _settings(env="production", scanner="clamd", storage_dir="/srv/docs", sms_provider="fake")
+    with pytest.raises(ValidationError, match="must contain"):
+        _settings(env="test", sms_otp_template="Your code is ready")
 
 
 def test_storage_dir_is_required_in_production():

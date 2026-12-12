@@ -299,6 +299,19 @@
             "title": "Created At",
             "type": "string"
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User id of the login that created it; null if older than v0.4.3",
+            "title": "Created By"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -341,6 +354,7 @@
         },
         "required": [
           "id",
+          "created_by",
           "legal_name",
           "trade_name",
           "pan",
@@ -703,6 +717,140 @@
         ],
         "title": "FilingFrequency",
         "type": "string"
+      },
+      "FirmCreateIn": {
+        "properties": {
+          "admin_email": {
+            "format": "email",
+            "title": "Admin Email",
+            "type": "string"
+          },
+          "admin_login": {
+            "description": "3-64 characters: a-z, 0-9, dot, hyphen, underscore",
+            "title": "Admin Login",
+            "type": "string"
+          },
+          "admin_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Admin Name",
+            "type": "string"
+          },
+          "admin_password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Admin Password",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code",
+          "admin_login",
+          "admin_email",
+          "admin_name",
+          "admin_password"
+        ],
+        "title": "FirmCreateIn",
+        "type": "object"
+      },
+      "FirmOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "mfa_method": {
+            "$ref": "#/components/schemas/MfaMethod"
+          },
+          "mfa_other_roles": {
+            "$ref": "#/components/schemas/OtherRolesPolicy"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Firm code",
+            "title": "Slug",
+            "type": "string"
+          },
+          "users": {
+            "title": "Users",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "is_active",
+          "mfa_method",
+          "mfa_other_roles",
+          "created_at",
+          "users"
+        ],
+        "title": "FirmOut",
+        "type": "object"
+      },
+      "FirmSecurityIn": {
+        "properties": {
+          "mfa_method": {
+            "$ref": "#/components/schemas/MfaMethod"
+          },
+          "mfa_other_roles": {
+            "$ref": "#/components/schemas/OtherRolesPolicy"
+          }
+        },
+        "required": [
+          "mfa_method",
+          "mfa_other_roles"
+        ],
+        "title": "FirmSecurityIn",
+        "type": "object"
+      },
+      "FirmSecurityOut": {
+        "properties": {
+          "mfa_method": {
+            "$ref": "#/components/schemas/MfaMethod"
+          },
+          "mfa_other_roles": {
+            "$ref": "#/components/schemas/OtherRolesPolicy"
+          },
+          "sms_available": {
+            "description": "Whether this server can send SMS codes",
+            "title": "Sms Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mfa_method",
+          "mfa_other_roles",
+          "sms_available"
+        ],
+        "title": "FirmSecurityOut",
+        "type": "object"
       },
       "FlagOut": {
         "properties": {
@@ -1275,9 +1423,16 @@
       },
       "LoginIn": {
         "properties": {
-          "email": {
-            "format": "email",
-            "title": "Email",
+          "firm_code": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Firm Code",
+            "type": "string"
+          },
+          "login": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Login",
             "type": "string"
           },
           "password": {
@@ -1285,6 +1440,24 @@
             "minLength": 1,
             "title": "Password",
             "type": "string"
+          },
+          "send_sms": {
+            "default": false,
+            "description": "Password step only: text a code to the login's phone",
+            "title": "Send Sms",
+            "type": "boolean"
+          },
+          "sms_code": {
+            "anyOf": [
+              {
+                "maxLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sms Code"
           },
           "totp_code": {
             "anyOf": [
@@ -1300,7 +1473,8 @@
           }
         },
         "required": [
-          "email",
+          "firm_code",
+          "login",
           "password"
         ],
         "title": "LoginIn",
@@ -1324,6 +1498,10 @@
             "title": "Email",
             "type": "string"
           },
+          "firm_code": {
+            "title": "Firm Code",
+            "type": "string"
+          },
           "firm_id": {
             "format": "uuid",
             "title": "Firm Id",
@@ -1331,6 +1509,10 @@
           },
           "firm_name": {
             "title": "Firm Name",
+            "type": "string"
+          },
+          "login": {
+            "title": "Login",
             "type": "string"
           },
           "name": {
@@ -1362,6 +1544,8 @@
           "user_id",
           "firm_id",
           "firm_name",
+          "firm_code",
+          "login",
           "email",
           "name",
           "role",
@@ -1370,6 +1554,15 @@
         ],
         "title": "MeOut",
         "type": "object"
+      },
+      "MfaMethod": {
+        "enum": [
+          "app",
+          "sms",
+          "either"
+        ],
+        "title": "MfaMethod",
+        "type": "string"
       },
       "MfaSetupOut": {
         "properties": {
@@ -1402,6 +1595,14 @@
         ],
         "title": "MfaVerifyIn",
         "type": "object"
+      },
+      "OtherRolesPolicy": {
+        "enum": [
+          "required",
+          "optional"
+        ],
+        "title": "OtherRolesPolicy",
+        "type": "string"
       },
       "PageOut": {
         "properties": {
@@ -1492,6 +1693,19 @@
       },
       "PeriodOut": {
         "properties": {
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User id of the login that created it; null if older than v0.4.3",
+            "title": "Created By"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1521,6 +1735,7 @@
         },
         "required": [
           "id",
+          "created_by",
           "registration_id",
           "return_type",
           "year",
@@ -1652,6 +1867,19 @@
             "title": "Client Id",
             "type": "string"
           },
+          "created_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User id of the login that created it; null if older than v0.4.3",
+            "title": "Created By"
+          },
           "einvoice_policy": {
             "anyOf": [
               {
@@ -1692,6 +1920,7 @@
         },
         "required": [
           "id",
+          "created_by",
           "client_id",
           "gstin",
           "state_code",
@@ -1756,7 +1985,8 @@
           "admin",
           "preparer",
           "reviewer",
-          "auditor"
+          "auditor",
+          "superadmin"
         ],
         "title": "Role",
         "type": "string"
@@ -1796,17 +2026,36 @@
             "title": "Initial Password",
             "type": "string"
           },
+          "login": {
+            "description": "3-64 characters: a-z, 0-9, dot, hyphen, underscore",
+            "title": "Login",
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
             "type": "string"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "description": "E.164, for example +919876543210",
+                "pattern": "^\\+[1-9][0-9]{7,14}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           }
         },
         "required": [
+          "login",
           "email",
           "name",
           "role",
@@ -1842,6 +2091,10 @@
             ],
             "title": "Last Login At"
           },
+          "login": {
+            "title": "Login",
+            "type": "string"
+          },
           "mfa_enabled": {
             "title": "Mfa Enabled",
             "type": "boolean"
@@ -1854,6 +2107,17 @@
             "title": "Name",
             "type": "string"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -1864,7 +2128,9 @@
         },
         "required": [
           "id",
+          "login",
           "email",
+          "phone",
           "name",
           "role",
           "is_active",
@@ -1876,8 +2142,49 @@
         "title": "UserOut",
         "type": "object"
       },
+      "UserRefOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "login": {
+            "title": "Login",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "login",
+          "name"
+        ],
+        "title": "UserRefOut",
+        "type": "object"
+      },
       "UserUpdateIn": {
         "properties": {
+          "clear_phone": {
+            "default": false,
+            "title": "Clear Phone",
+            "type": "boolean"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "format": "email",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -1901,6 +2208,19 @@
               }
             ],
             "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "description": "E.164, for example +919876543210",
+                "pattern": "^\\+[1-9][0-9]{7,14}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
           },
           "role": {
             "anyOf": [
@@ -1967,7 +2287,7 @@
   },
   "info": {
     "title": "gstin-docai API",
-    "version": "0.4.2"
+    "version": "0.4.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2091,6 +2411,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
+        "description": "Sign in with firm code, login name and password.\n\nWhen a second factor is needed the answer is 401 `MFA_REQUIRED` with `details.methods` (`app`, `sms`).\nSend the same request again with `totp_code`, or with `send_sms: true` to get a text and then with\n`sms_code`.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -2949,6 +3270,66 @@
         ]
       }
     },
+    "/api/v1/firm/security": {
+      "get": {
+        "operationId": "get_security_api_v1_firm_security_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Security",
+        "tags": [
+          "firm"
+        ]
+      },
+      "put": {
+        "operationId": "put_security_api_v1_firm_security_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmSecurityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Security",
+        "tags": [
+          "firm"
+        ]
+      }
+    },
     "/api/v1/healthz": {
       "get": {
         "operationId": "healthz_api_v1_healthz_get",
@@ -3102,6 +3483,427 @@
         "summary": "Create Batch",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/api/v1/platform/firms": {
+      "get": {
+        "operationId": "platform_firms_api_v1_platform_firms_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FirmOut"
+                  },
+                  "title": "Response Platform Firms Api V1 Platform Firms Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Platform Firms",
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "platform_create_firm_api_v1_platform_firms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Create Firm",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/firms/{firm_id}/security": {
+      "get": {
+        "operationId": "platform_get_security_api_v1_platform_firms__firm_id__security_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Get Security",
+        "tags": [
+          "platform"
+        ]
+      },
+      "put": {
+        "operationId": "platform_put_security_api_v1_platform_firms__firm_id__security_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmSecurityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirmSecurityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Put Security",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/firms/{firm_id}/users": {
+      "get": {
+        "operationId": "platform_users_api_v1_platform_firms__firm_id__users_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserOut"
+                  },
+                  "title": "Response Platform Users Api V1 Platform Firms  Firm Id  Users Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Users",
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "platform_create_user_api_v1_platform_firms__firm_id__users_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Create User",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}": {
+      "patch": {
+        "operationId": "platform_update_user_api_v1_platform_firms__firm_id__users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Update User",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}/reset-mfa": {
+      "post": {
+        "operationId": "platform_reset_mfa_api_v1_platform_firms__firm_id__users__user_id__reset_mfa_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Reset Mfa",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}/reset-password": {
+      "post": {
+        "operationId": "platform_reset_password_api_v1_platform_firms__firm_id__users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "firm_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Firm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Reset Password",
+        "tags": [
+          "platform"
         ]
       }
     },
@@ -3356,6 +4158,32 @@
           }
         },
         "summary": "Create User",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/directory": {
+      "get": {
+        "description": "Login names of the firm, for showing who created or uploaded a record.",
+        "operationId": "user_directory_api_v1_users_directory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserRefOut"
+                  },
+                  "title": "Response User Directory Api V1 Users Directory Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "User Directory",
         "tags": [
           "users"
         ]

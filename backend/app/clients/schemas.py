@@ -47,6 +47,9 @@ class ClientOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    created_by: uuid.UUID | None = Field(
+        description="User id of the login that created it; null if older than v0.4.3"
+    )
     legal_name: str
     trade_name: str | None
     pan: str | None
@@ -83,6 +86,9 @@ class RegistrationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    created_by: uuid.UUID | None = Field(
+        description="User id of the login that created it; null if older than v0.4.3"
+    )
     client_id: uuid.UUID
     gstin: str
     state_code: str
@@ -102,6 +108,9 @@ class PeriodOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    created_by: uuid.UUID | None = Field(
+        description="User id of the login that created it; null if older than v0.4.3"
+    )
     registration_id: uuid.UUID
     return_type: str
     year: int

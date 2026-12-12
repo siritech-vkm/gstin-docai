@@ -1,6 +1,6 @@
 [project]
 name = "gstin-docai"
-version = "0.4.2"
+version = "0.4.3"
 description = "GSTR-1 preparation backend"
 requires-python = ">=3.13,<3.14"
 dependencies = [

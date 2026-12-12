@@ -44,11 +44,16 @@ class PeriodStatus(StrEnum):
 class Client(IdMixin, TimestampMixin, Base):
     __tablename__ = "clients"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["firm_id", "created_by"], ["users.firm_id", "users.id"], name="fk_clients_created_by"
+        ),
         Index("uq_clients_firm_pan", "firm_id", "pan", unique=True, postgresql_where=text("pan IS NOT NULL")),
         UniqueConstraint("firm_id", "id", name="uq_clients_firm_id_id"),  # target of tenant-safe FKs
     )
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firms.id"), index=True)
+    # The login that created it. NULL only for records made before this was tracked (v0.4.3).
+    created_by: Mapped[uuid.UUID | None] = mapped_column()
     legal_name: Mapped[str] = mapped_column(String(200))
     trade_name: Mapped[str | None] = mapped_column(String(200))
     pan: Mapped[str | None] = mapped_column(String(10))
@@ -63,6 +68,9 @@ class Client(IdMixin, TimestampMixin, Base):
 class GstRegistration(IdMixin, TimestampMixin, Base):
     __tablename__ = "gst_registrations"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["firm_id", "created_by"], ["users.firm_id", "users.id"], name="fk_gst_registrations_created_by"
+        ),
         UniqueConstraint("firm_id", "gstin", name="uq_gst_registrations_firm_gstin"),
         UniqueConstraint("firm_id", "id", name="uq_gst_registrations_firm_id_id"),
         # FK checks bypass RLS; the composite key makes cross-tenant parents impossible at the DB level.
@@ -72,6 +80,8 @@ class GstRegistration(IdMixin, TimestampMixin, Base):
     )
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firms.id"), index=True)
+    # The login that created it. NULL only for records made before this was tracked (v0.4.3).
+    created_by: Mapped[uuid.UUID | None] = mapped_column()
     client_id: Mapped[uuid.UUID] = mapped_column(index=True)
     gstin: Mapped[str] = mapped_column(String(15))  # immutable after creation
     state_code: Mapped[str] = mapped_column(String(2))
@@ -86,6 +96,9 @@ class GstRegistration(IdMixin, TimestampMixin, Base):
 class ReturnPeriod(IdMixin, TimestampMixin, Base):
     __tablename__ = "return_periods"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["firm_id", "created_by"], ["users.firm_id", "users.id"], name="fk_return_periods_created_by"
+        ),
         UniqueConstraint(
             "registration_id", "return_type", "year", "month", name="uq_return_periods_registration_period"
         ),
@@ -98,6 +111,8 @@ class ReturnPeriod(IdMixin, TimestampMixin, Base):
     )
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firms.id"), index=True)
+    # The login that created it. NULL only for records made before this was tracked (v0.4.3).
+    created_by: Mapped[uuid.UUID | None] = mapped_column()
     registration_id: Mapped[uuid.UUID] = mapped_column(index=True)
     return_type: Mapped[str] = mapped_column(String(10))
     year: Mapped[int] = mapped_column(SmallInteger)
