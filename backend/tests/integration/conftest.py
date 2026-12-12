@@ -67,7 +67,7 @@ def database() -> Iterator[None]:
 
     os.environ.update(
         ENV="test", DATABASE_URL=APP_URL, DATABASE_MIGRATION_URL=OWNER_URL,
-        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false", SCANNER="disabled", EXTRACTION_PROVIDER="fake",
+        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false", SCANNER="disabled", EXTRACTION_PROVIDER="fake", SMS_PROVIDER="fake",
         STORAGE_DIR=tempfile.mkdtemp(prefix="gstin-test-storage-"),
     )  # fmt: skip
     reset_caches()
@@ -82,8 +82,10 @@ def reset_caches() -> None:
     from app.core import config, db
     from app.documents import scanner, storage
     from app.extraction import provider
+    from app.identity import sms
 
     config.get_settings.cache_clear()
+    sms.get_sender.cache_clear()
     db.engine.cache_clear()
     db._factory.cache_clear()
     storage.get_storage.cache_clear()
@@ -105,7 +107,7 @@ def _clean(owner: Session) -> None:
     owner.execute(
         text(
             "TRUNCATE firms, users, sessions, clients, gst_registrations, return_periods, audit_events,"
-            " upload_batches, documents, jobs, extraction_runs, ai_usage, invoices, invoice_line_items"
+            " otp_challenges, upload_batches, documents, jobs, extraction_runs, ai_usage, invoices, invoice_line_items"
         )
     )
     owner.commit()
@@ -123,7 +125,7 @@ class Actor:
     client: TestClient
     user_id: uuid.UUID
     firm_id: uuid.UUID
-    email: str
+    login: str
     totp: pyotp.TOTP | None
 
     def __getattr__(self, name: str):  # delegate get/post/patch...
@@ -135,46 +137,50 @@ class World:
 
     def __init__(self, owner: Session, app) -> None:
         self.owner, self.app = owner, app
+        self.codes: dict[uuid.UUID, str] = {}
 
-    def firm(self, slug: str) -> uuid.UUID:
+    def firm(self, slug: str, *, platform: bool = False, mfa_method: str = "app",
+             mfa_other_roles: str = "optional") -> uuid.UUID:  # fmt: skip
         fid = uuid.uuid4()
+        self.codes[fid] = slug
         self.owner.execute(
-            text("insert into firms (id, name, slug, is_active) values (:i, :n, :s, true)"),
-            {"i": fid, "n": f"Firm {slug}", "s": slug},
-        )
+            text("insert into firms (id, name, slug, is_active, is_platform, mfa_method, mfa_other_roles)"
+                 " values (:i, :n, :s, true, :p, :m, :o)"),
+            {"i": fid, "n": f"Firm {slug}", "s": slug, "p": platform, "m": mfa_method, "o": mfa_other_roles},
+        )  # fmt: skip
         self.owner.commit()
         return fid
 
     def user(self, firm_id: uuid.UUID, role: str, *, mfa: bool | None = None, must_change: bool = False,
-             active: bool = True) -> tuple[uuid.UUID, str, str | None]:  # fmt: skip
+             active: bool = True, phone: str | None = None) -> tuple[uuid.UUID, str, str | None]:  # fmt: skip
         from app.core import security
 
         uid = uuid.uuid4()
-        email = f"{role}-{uid.hex[:8]}@example.com"
-        needs_mfa = role in ("admin", "reviewer") if mfa is None else mfa
+        login = f"{role}-{uid.hex[:8]}"
+        needs_mfa = role in ("admin", "reviewer", "superadmin") if mfa is None else mfa
         secret = pyotp.random_base32() if needs_mfa else None
         self.owner.execute(
             text(
-                "insert into users (id, firm_id, email, name, role, password_hash, must_change_password, is_active,"
+                "insert into users (id, firm_id, login, phone, email, name, role, password_hash, must_change_password, is_active,"
                 " mfa_enabled, mfa_secret_enc, failed_logins, version)"
-                " values (:id, :f, :e, :n, :r, :h, :mc, :a, :m, :s, 0, 1)"
+                " values (:id, :f, :l, :ph, :e, :n, :r, :h, :mc, :a, :m, :s, 0, 1)"
             ),
-            {"id": uid, "f": firm_id, "e": email, "n": f"{role.title()} User", "r": role,
+            {"id": uid, "f": firm_id, "l": login, "ph": phone, "e": f"{login}@example.com", "n": f"{role.title()} User", "r": role,
              "h": security.hash_password(PASSWORD), "mc": must_change, "a": active, "m": needs_mfa,
              "s": security.SecretBox(MFA_KEY).seal(secret) if secret else None},
         )  # fmt: skip
         self.owner.commit()
-        return uid, email, secret
+        return uid, login, secret
 
     def login(self, firm_id: uuid.UUID, role: str, **kw) -> Actor:
-        uid, email, secret = self.user(firm_id, role, **kw)
+        uid, login, secret = self.user(firm_id, role, **kw)
         c = TestClient(self.app)
         totp = pyotp.TOTP(secret) if secret else None
         r = c.post("/api/v1/auth/login",
-                   json={"email": email, "password": PASSWORD, "totp_code": totp.now() if totp else None})  # fmt: skip
+                   json={"firm_code": self.codes[firm_id], "login": login, "password": PASSWORD, "totp_code": totp.now() if totp else None})  # fmt: skip
         assert r.status_code == 200, r.text
         c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
-        return Actor(c, uid, firm_id, email, totp)
+        return Actor(c, uid, firm_id, login, totp)
 
 
 @pytest.fixture

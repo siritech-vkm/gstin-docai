@@ -8,6 +8,7 @@ const ROLE_LABEL: Record<string, string> = {
   preparer: "Preparer",
   reviewer: "Reviewer",
   auditor: "Auditor",
+  superadmin: "Platform super-admin",
 };
 
 export function AppShell() {
@@ -18,6 +19,7 @@ export function AppShell() {
     { to: "/clients", label: "Clients", show: can(me, "read") },
     { to: "/users", label: "Users", show: can(me, "users.manage") },
     { to: "/audit", label: "Audit log", show: can(me, "audit.read") },
+    { to: "/platform", label: "CA firms", show: can(me, "platform.manage") },
   ].filter((n) => n.show);
 
   return (
@@ -44,6 +46,9 @@ export function AppShell() {
         </nav>
         <div className="border-t border-slate-200 p-3 text-xs">
           <div className="truncate font-medium text-slate-800">{me.name}</div>
+          <div className="truncate font-mono text-slate-500">
+            {me.login}@{me.firm_code}
+          </div>
           <div className="text-slate-500">{ROLE_LABEL[me.role] ?? me.role}</div>
           <button
             className="mt-2 text-slate-500 hover:text-slate-800 hover:underline"

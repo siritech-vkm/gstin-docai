@@ -91,7 +91,7 @@ def _flush_unique(db: Session, code: str, message: str) -> None:
 
 
 def create_client(db: Session, p: Principal, body: ClientCreateIn) -> Client:
-    c = Client(firm_id=p.firm_id, **body.model_dump())
+    c = Client(firm_id=p.firm_id, created_by=p.user_id, **body.model_dump())
     c.legal_name = c.legal_name.strip()
     db.add(c)
     _flush_unique(db, "PAN_TAKEN", "Another client already has this PAN")
@@ -154,7 +154,7 @@ def create_registration(
     if client.pan and gstin[2:12] != client.pan:
         raise AppError(422, "PAN_GSTIN_MISMATCH", "GSTIN does not contain this client's PAN")
     r = GstRegistration(
-        firm_id=p.firm_id, client_id=client.id, gstin=gstin, state_code=sc,
+        firm_id=p.firm_id, created_by=p.user_id, client_id=client.id, gstin=gstin, state_code=sc,
         registration_type=body.registration_type.value, filing_frequency=body.filing_frequency.value,
         einvoice_policy=body.einvoice_policy.value if body.einvoice_policy else None,
     )  # fmt: skip
@@ -227,7 +227,14 @@ def create_period(
             422, "QRMP_QUARTER_END_ONLY",
             "Quarterly (QRMP) filers file GSTR-1 for the quarter-end month. IFF is not supported yet",
         )  # fmt: skip
-    rp = ReturnPeriod(firm_id=p.firm_id, registration_id=r.id, return_type="GSTR1", year=year, month=month)
+    rp = ReturnPeriod(
+        firm_id=p.firm_id,
+        created_by=p.user_id,
+        registration_id=r.id,
+        return_type="GSTR1",
+        year=year,
+        month=month,
+    )
     db.add(rp)
     _flush_unique(db, "PERIOD_EXISTS", "This return period already exists")
     audit.record(db, firm_id=p.firm_id, actor_user_id=p.user_id, action="period.created",

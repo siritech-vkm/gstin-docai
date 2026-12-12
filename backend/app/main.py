@@ -14,6 +14,8 @@ from app.core.limits import BodyLimit
 from app.dashboard.router import router as dashboard_router
 from app.documents.router import router as documents_router
 from app.identity.router import auth as auth_router
+from app.identity.router import firm as firm_router
+from app.identity.router import platform as platform_router
 from app.identity.router import users as users_router
 
 API_PREFIX = "/api/v1"
@@ -23,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="gstin-docai API", version="0.4.2", openapi_url=f"{API_PREFIX}/openapi.json",
+    app = FastAPI(title="gstin-docai API", version="0.4.3", openapi_url=f"{API_PREFIX}/openapi.json",
                   docs_url=f"{API_PREFIX}/docs", redoc_url=None)  # fmt: skip
     errors.install(app)
     app.add_middleware(BodyLimit, upload_path=rf"{API_PREFIX}/batches/[^/]+/files")
@@ -62,6 +64,8 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(auth_router)
     api.include_router(users_router)
+    api.include_router(firm_router)
+    api.include_router(platform_router)
     api.include_router(clients_router)
     api.include_router(documents_router)
     api.include_router(dashboard_router)

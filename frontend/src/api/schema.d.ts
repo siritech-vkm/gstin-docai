@@ -30,7 +30,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
+        /**
+         * Login
+         * @description Sign in with firm code, login name and password.
+         *
+         *     When a second factor is needed the answer is 401 `MFA_REQUIRED` with `details.methods` (`app`, `sms`).
+         *     Send the same request again with `totp_code`, or with `send_sms: true` to get a text and then with
+         *     `sms_code`.
+         */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
         options?: never;
@@ -333,6 +340,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/firm/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Security */
+        get: operations["get_security_api_v1_firm_security_get"];
+        /** Put Security */
+        put: operations["put_security_api_v1_firm_security_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/healthz": {
         parameters: {
             query?: never;
@@ -379,6 +404,111 @@ export interface paths {
         put?: never;
         /** Create Batch */
         post: operations["create_batch_api_v1_periods__period_id__batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/firms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform Firms */
+        get: operations["platform_firms_api_v1_platform_firms_get"];
+        put?: never;
+        /** Platform Create Firm */
+        post: operations["platform_create_firm_api_v1_platform_firms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/firms/{firm_id}/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform Get Security */
+        get: operations["platform_get_security_api_v1_platform_firms__firm_id__security_get"];
+        /** Platform Put Security */
+        put: operations["platform_put_security_api_v1_platform_firms__firm_id__security_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/firms/{firm_id}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform Users */
+        get: operations["platform_users_api_v1_platform_firms__firm_id__users_get"];
+        put?: never;
+        /** Platform Create User */
+        post: operations["platform_create_user_api_v1_platform_firms__firm_id__users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Platform Update User */
+        patch: operations["platform_update_user_api_v1_platform_firms__firm_id__users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}/reset-mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Platform Reset Mfa */
+        post: operations["platform_reset_mfa_api_v1_platform_firms__firm_id__users__user_id__reset_mfa_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/firms/{firm_id}/users/{user_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Platform Reset Password */
+        post: operations["platform_reset_password_api_v1_platform_firms__firm_id__users__user_id__reset_password_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -433,6 +563,26 @@ export interface paths {
         put?: never;
         /** Create User */
         post: operations["create_user_api_v1_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * User Directory
+         * @description Login names of the firm, for showing who created or uploaded a record.
+         */
+        get: operations["user_directory_api_v1_users_directory_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -598,6 +748,11 @@ export interface components {
              */
             created_at: string;
             /**
+             * Created By
+             * @description User id of the login that created it; null if older than v0.4.3
+             */
+            created_by: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -717,6 +872,68 @@ export interface components {
          * @enum {string}
          */
         FilingFrequency: "monthly" | "quarterly";
+        /** FirmCreateIn */
+        FirmCreateIn: {
+            /**
+             * Admin Email
+             * Format: email
+             */
+            admin_email: string;
+            /**
+             * Admin Login
+             * @description 3-64 characters: a-z, 0-9, dot, hyphen, underscore
+             */
+            admin_login: string;
+            /** Admin Name */
+            admin_name: string;
+            /** Admin Password */
+            admin_password: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /** FirmOut */
+        FirmOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Active */
+            is_active: boolean;
+            mfa_method: components["schemas"]["MfaMethod"];
+            mfa_other_roles: components["schemas"]["OtherRolesPolicy"];
+            /** Name */
+            name: string;
+            /**
+             * Slug
+             * @description Firm code
+             */
+            slug: string;
+            /** Users */
+            users: number;
+        };
+        /** FirmSecurityIn */
+        FirmSecurityIn: {
+            mfa_method: components["schemas"]["MfaMethod"];
+            mfa_other_roles: components["schemas"]["OtherRolesPolicy"];
+        };
+        /** FirmSecurityOut */
+        FirmSecurityOut: {
+            mfa_method: components["schemas"]["MfaMethod"];
+            mfa_other_roles: components["schemas"]["OtherRolesPolicy"];
+            /**
+             * Sms Available
+             * @description Whether this server can send SMS codes
+             */
+            sms_available: boolean;
+        };
         /** FlagOut */
         FlagOut: {
             /** Code */
@@ -848,13 +1065,20 @@ export interface components {
         };
         /** LoginIn */
         LoginIn: {
-            /**
-             * Email
-             * Format: email
-             */
-            email: string;
+            /** Firm Code */
+            firm_code: string;
+            /** Login */
+            login: string;
             /** Password */
             password: string;
+            /**
+             * Send Sms
+             * @description Password step only: text a code to the login's phone
+             * @default false
+             */
+            send_sms: boolean;
+            /** Sms Code */
+            sms_code?: string | null;
             /** Totp Code */
             totp_code?: string | null;
         };
@@ -867,6 +1091,8 @@ export interface components {
             csrf_token?: string | null;
             /** Email */
             email: string;
+            /** Firm Code */
+            firm_code: string;
             /**
              * Firm Id
              * Format: uuid
@@ -874,6 +1100,8 @@ export interface components {
             firm_id: string;
             /** Firm Name */
             firm_name: string;
+            /** Login */
+            login: string;
             /** Name */
             name: string;
             /** Permissions */
@@ -890,6 +1118,11 @@ export interface components {
              */
             user_id: string;
         };
+        /**
+         * MfaMethod
+         * @enum {string}
+         */
+        MfaMethod: "app" | "sms" | "either";
         /** MfaSetupOut */
         MfaSetupOut: {
             /** Otpauth Uri */
@@ -902,6 +1135,11 @@ export interface components {
             /** Code */
             code: string;
         };
+        /**
+         * OtherRolesPolicy
+         * @enum {string}
+         */
+        OtherRolesPolicy: "required" | "optional";
         /** PageOut */
         PageOut: {
             /** Height */
@@ -934,6 +1172,11 @@ export interface components {
         };
         /** PeriodOut */
         PeriodOut: {
+            /**
+             * Created By
+             * @description User id of the login that created it; null if older than v0.4.3
+             */
+            created_by: string | null;
             /**
              * Id
              * Format: uuid
@@ -1008,6 +1251,11 @@ export interface components {
              * Format: uuid
              */
             client_id: string;
+            /**
+             * Created By
+             * @description User id of the login that created it; null if older than v0.4.3
+             */
+            created_by: string | null;
             einvoice_policy: components["schemas"]["EinvoicePolicy"] | null;
             filing_frequency: components["schemas"]["FilingFrequency"];
             /** Gstin */
@@ -1044,7 +1292,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "admin" | "preparer" | "reviewer" | "auditor";
+        Role: "admin" | "preparer" | "reviewer" | "auditor" | "superadmin";
         /**
          * UploadOut
          * @description The uploaded file, plus one document per file when it was a ZIP.
@@ -1064,8 +1312,15 @@ export interface components {
             email: string;
             /** Initial Password */
             initial_password: string;
+            /**
+             * Login
+             * @description 3-64 characters: a-z, 0-9, dot, hyphen, underscore
+             */
+            login: string;
             /** Name */
             name: string;
+            /** Phone */
+            phone?: string | null;
             role: components["schemas"]["Role"];
         };
         /** UserOut */
@@ -1081,22 +1336,47 @@ export interface components {
             is_active: boolean;
             /** Last Login At */
             last_login_at: string | null;
+            /** Login */
+            login: string;
             /** Mfa Enabled */
             mfa_enabled: boolean;
             /** Must Change Password */
             must_change_password: boolean;
             /** Name */
             name: string;
+            /** Phone */
+            phone: string | null;
             role: components["schemas"]["Role"];
             /** Version */
             version: number;
         };
+        /** UserRefOut */
+        UserRefOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Login */
+            login: string;
+            /** Name */
+            name: string;
+        };
         /** UserUpdateIn */
         UserUpdateIn: {
+            /**
+             * Clear Phone
+             * @default false
+             */
+            clear_phone: boolean;
+            /** Email */
+            email?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Phone */
+            phone?: string | null;
             role?: components["schemas"]["Role"] | null;
             /** Version */
             version: number;
@@ -1791,6 +2071,59 @@ export interface operations {
             };
         };
     };
+    get_security_api_v1_firm_security_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmSecurityOut"];
+                };
+            };
+        };
+    };
+    put_security_api_v1_firm_security_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmSecurityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmSecurityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     healthz_api_v1_healthz_get: {
         parameters: {
             query?: never;
@@ -1894,6 +2227,291 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BatchOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_firms_api_v1_platform_firms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmOut"][];
+                };
+            };
+        };
+    };
+    platform_create_firm_api_v1_platform_firms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_get_security_api_v1_platform_firms__firm_id__security_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmSecurityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_put_security_api_v1_platform_firms__firm_id__security_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmSecurityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmSecurityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_users_api_v1_platform_firms__firm_id__users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_create_user_api_v1_platform_firms__firm_id__users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_update_user_api_v1_platform_firms__firm_id__users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_reset_mfa_api_v1_platform_firms__firm_id__users__user_id__reset_mfa_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_reset_password_api_v1_platform_firms__firm_id__users__user_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                firm_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2087,6 +2705,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_directory_api_v1_users_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRefOut"][];
                 };
             };
         };

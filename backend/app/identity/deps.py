@@ -58,3 +58,4 @@ CanWriteClients = Annotated[service.Principal, Depends(require(Perm.CLIENTS_WRIT
 CanWriteDocuments = Annotated[service.Principal, Depends(require(Perm.DOCUMENTS_WRITE))]
 CanManageUsers = Annotated[service.Principal, Depends(require(Perm.USERS_MANAGE))]
 CanReadAudit = Annotated[service.Principal, Depends(require(Perm.AUDIT_READ))]
+CanManagePlatform = Annotated[service.Principal, Depends(require(Perm.PLATFORM_MANAGE))]

@@ -71,6 +71,18 @@ class Settings(BaseSettings):
     # A page counts as having a usable text layer at this many characters; otherwise pages go as images.
     extraction_min_text_chars: int = Field(default=20, ge=1, le=1000)
 
+    # --- SMS one-time codes. `disabled`: firms cannot choose SMS. `fake`: kept in memory for tests, never sent,
+    # refused in production. The AWS SNS sender is pending (see the architecture doc, decision 19). ---
+    sms_provider: Literal["disabled", "fake"] = "disabled"
+    # Must match the DLT-registered template word for word in India; {code} is replaced.
+    sms_otp_template: str = (
+        "{code} is your gstin-docai sign-in code. It expires in 5 minutes. Do not share it."
+    )
+    otp_ttl_seconds: int = Field(default=300, ge=60, le=900)
+    otp_resend_seconds: int = Field(default=60, ge=10)
+    otp_max_per_hour: int = Field(default=5, ge=1)
+    otp_max_attempts: int = Field(default=5, ge=1)
+
     @model_validator(mode="after")
     def _production_guards(self) -> "Settings":
         if self.env == "production" and self.scanner == "disabled":
@@ -79,6 +91,10 @@ class Settings(BaseSettings):
             raise ValueError("STORAGE_DIR is required in production")
         if self.env == "production" and self.extraction_provider == "fake":
             raise ValueError("EXTRACTION_PROVIDER=fake is not allowed in production")
+        if self.env == "production" and self.sms_provider == "fake":
+            raise ValueError("SMS_PROVIDER=fake is not allowed in production")
+        if "{code}" not in self.sms_otp_template:
+            raise ValueError("SMS_OTP_TEMPLATE must contain {code}")
         return self
 
     @property

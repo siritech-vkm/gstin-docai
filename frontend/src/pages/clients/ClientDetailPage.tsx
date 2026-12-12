@@ -5,6 +5,7 @@ import { api, unwrap, type Schemas } from "../../api/client";
 import { can, useMe } from "../../lib/session";
 import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Table, Td } from "../../components/ui";
 import { EINVOICE, REG_TYPE } from "../../lib/labels";
+import { useLoginName } from "../../lib/userOps";
 import { ClientForm } from "./ClientForm";
 import { RegistrationPeriods } from "./RegistrationPeriods";
 
@@ -15,6 +16,7 @@ export function ClientDetailPage() {
   const me = useMe();
   const qc = useQueryClient();
   const writable = can(me, "clients.write");
+  const loginName = useLoginName();
   const [editing, setEditing] = useState(false);
   const [addingReg, setAddingReg] = useState(false);
   const [editReg, setEditReg] = useState<Registration | null>(null);
@@ -57,6 +59,7 @@ export function ClientDetailPage() {
           <>
             {c.trade_name && <span className="mr-3">{c.trade_name}</span>}
             {c.pan && <span className="font-mono">PAN {c.pan}</span>}
+            {loginName(c.created_by) && <span className="ml-3">Created by {loginName(c.created_by)}</span>}
           </>
         }
         actions={

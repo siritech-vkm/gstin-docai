@@ -10,9 +10,10 @@ LOGIN = "/api/v1/auth/login"
 ME = "/api/v1/auth/me"
 
 
-def _login(app, email, password=PASSWORD, code=None):
+def _login(app, login, password=PASSWORD, code=None, firm="acme", **extra):
     c = TestClient(app)
-    return c, c.post(LOGIN, json={"email": email, "password": password, "totp_code": code})
+    body = {"firm_code": firm, "login": login, "password": password, "totp_code": code, **extra}
+    return c, c.post(LOGIN, json=body)
 
 
 def test_login_sets_httponly_session_and_returns_profile(world):
@@ -24,13 +25,13 @@ def test_login_sets_httponly_session_and_returns_profile(world):
     assert body["stage"] == "full" and body["role"] == "preparer" and body["csrf_token"]
     set_cookie = r.headers.get_list("set-cookie")
     assert any(h.startswith("gstin_sid=") and "HttpOnly" in h for h in set_cookie)
-    assert c.get(ME).json()["email"] == email
+    assert c.get(ME).json()["login"] == email and c.get(ME).json()["firm_code"] == "acme"
 
 
-def test_unknown_email_and_wrong_password_look_identical(world):
+def test_unknown_login_and_wrong_password_look_identical(world):
     firm = world.firm("acme")
     _, email, _ = world.user(firm, "preparer")
-    _, r1 = _login(world.app, "nobody@example.com")
+    _, r1 = _login(world.app, "nobody")
     _, r2 = _login(world.app, email, "Wrong-Password-123")
     assert r1.status_code == r2.status_code == 401
     assert r1.json()["error"]["code"] == r2.json()["error"]["code"] == "INVALID_CREDENTIALS"
