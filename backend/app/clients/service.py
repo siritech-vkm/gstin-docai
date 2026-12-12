@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -43,10 +44,20 @@ def _check_version(current: int, given: int) -> None:
 
 def list_clients(db: Session, *, q: str | None, active: bool | None) -> list[Client]:
     stmt = select(Client).order_by(Client.legal_name)
-    if q:
-        like = f"%{q.strip()}%"
+    if q and q.strip():
+        # Escape LIKE wildcards: a search for "50%" or "A_B" means those characters literally.
+        term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{term}%"
+        by_gstin = (
+            select(GstRegistration.id)
+            .where(GstRegistration.client_id == Client.id, GstRegistration.gstin.ilike(like, escape="\\"))
+            .exists()
+        )
         stmt = stmt.where(
-            Client.legal_name.ilike(like) | Client.trade_name.ilike(like) | Client.pan.ilike(like)
+            Client.legal_name.ilike(like, escape="\\")
+            | Client.trade_name.ilike(like, escape="\\")
+            | Client.pan.ilike(like, escape="\\")
+            | by_gstin
         )
     if active is not None:
         stmt = stmt.where(Client.is_active.is_(active))
@@ -224,3 +235,27 @@ def create_period(
                  meta={"registration_id": str(r.id), "period": f"{year}-{month:02d}"})  # fmt: skip
     _commit_unique(db, "PERIOD_EXISTS", "This return period already exists")
     return rp
+
+
+@dataclass(frozen=True)
+class PeriodLabel:
+    client_id: uuid.UUID
+    client_name: str
+    gstin: str
+    return_type: str
+    year: int
+    month: int
+
+
+def period_labels(db: Session, period_ids: list[uuid.UUID]) -> dict[uuid.UUID, PeriodLabel]:
+    """Who and when each period is, for lists that span clients (the dashboard)."""
+    if not period_ids:
+        return {}
+    rows = db.execute(
+        select(ReturnPeriod.id, Client.id, Client.legal_name, GstRegistration.gstin, ReturnPeriod.return_type,
+               ReturnPeriod.year, ReturnPeriod.month)
+        .join(GstRegistration, GstRegistration.id == ReturnPeriod.registration_id)
+        .join(Client, Client.id == GstRegistration.client_id)
+        .where(ReturnPeriod.id.in_(period_ids))
+    )  # fmt: skip
+    return {r[0]: PeriodLabel(*r[1:]) for r in rows}
