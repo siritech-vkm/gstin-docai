@@ -1,0 +1,24 @@
+# Local development only: Postgres 18 with the two roles the app expects.
+# The API and the web app run natively (uv / pnpm); see README → Local development.
+# The passwords below are local-only placeholders and are bound to 127.0.0.1. Production uses RDS and
+# Secrets Manager.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: local-superuser-only
+      GSTIN_OWNER_PASSWORD: local-owner-only
+      GSTIN_APP_PASSWORD: local-app-only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./infra/local/postgres-init.sh:/docker-entrypoint-initdb.d/10-gstin.sh:ro
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gstin"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

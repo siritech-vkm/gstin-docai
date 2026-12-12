@@ -19,7 +19,7 @@ These are made in the spirit of "minimal for one firm, extensible to SaaS". Each
 | # | Brief says | Proposal | Why |
 |---|---|---|---|
 | C1 | AWS SQS queue | **Postgres-backed job queue** (`SELECT … FOR UPDATE SKIP LOCKED`) behind a `JobQueue` interface | At ~0.2 jobs/min average and 10/min peak, a separate broker is pure overhead. Postgres gives transactional enqueue: the document row and its job commit together, so there is no lost-job or orphan-job window and no outbox needed. Swap to SQS behind the same interface when volume justifies it. |
-| C2 | Next.js | **Vite + React SPA** (TypeScript, Tailwind, shadcn/ui, TanStack Query/Router), served same-origin behind the API's reverse proxy | All business logic is in FastAPI. Next.js adds a second server runtime (Node) with nothing to do, plus a cross-origin auth/cookie problem or a BFF layer. A static SPA is one fewer service to run, secure and patch. **Decided: Vite SPA.** |
+| C2 | Next.js | **Vite + React SPA** (TypeScript, Tailwind, TanStack Query, React Router), served same-origin behind the API's reverse proxy | All business logic is in FastAPI. Next.js adds a second server runtime (Node) with nothing to do, plus a cross-origin auth/cookie problem or a BFF layer. A static SPA is one fewer service to run, secure and patch. **Decided: Vite SPA.** |
 | C3 | PDF text → OCR → multimodal AI | **Deterministic first, then one LLM call:** (1) e-invoice QR decode, (2) PDF text layer → text-only LLM structuring, (3) scans/images → vision LLM directly. **No separate OCR engine in v1.** | PDF text extraction yields *text*, not *fields* — you still need an LLM (or per-layout templates) to structure it, so "avoid AI calls" really means "use the cheap text-mode call". Modern vision models beat Tesseract-class OCR on Indian invoice layouts, and a separate OCR stage doubles the error surface. OCR stays a pluggable fallback for data-residency cases. |
 | C4 | Extract from PDFs only | ~~Add sales-register import as a first-class input~~ **Decided: PDFs and images are the primary input. Register import is deferred** (the `upload_batches.source` column keeps the door open) | Confirmed: documents arrive mostly as PDFs and images, not as software exports. That makes extraction quality and the review UI the core of the product, and makes the scan/photo path (vision LLM) a primary path, not a fallback. |
 | C5 | Reviewer approves extracted data (implied per invoice) | **Exception-based review + return-level maker-checker sign-off.** Preparer clears exceptions; clean invoices can be bulk-verified; a Reviewer (≠ preparer) approves the *return* before output | Per-invoice manual approval of 2,000 docs/month will not happen in practice — people will click through, which is worse than an honest bulk action. Approval gate on the return is where the legal accountability sits. |
@@ -144,33 +144,26 @@ gstin-docai/
 │   │   ├── main.py               # API entrypoint
 │   │   ├── worker.py             # worker entrypoint
 │   │   ├── core/                 # config, db, security, tenancy context, errors, logging
-│   │   ├── modules/
-│   │   │   ├── identity/         # models.py, schemas.py, service.py, router.py
-│   │   │   ├── clients/
-│   │   │   ├── documents/
-│   │   │   ├── extraction/
-│   │   │   │   ├── providers/    # base.py, anthropic.py, bedrock.py, fake.py
-│   │   │   │   ├── prompts/
-│   │   │   │   └── pipeline.py
-│   │   │   ├── gst/
-│   │   │   │   ├── rules/        # one file per rule family
-│   │   │   │   ├── classify.py
-│   │   │   │   └── reference/    # states, rates, UQC, HSN (versioned data files)
-│   │   │   ├── review/
-│   │   │   ├── returns/
-│   │   │   │   └── gstn/         # v<schema>/ mappers + JSON Schema + fixtures
-│   │   │   ├── reports/
-│   │   │   └── audit/
-│   │   └── platform/jobs/
+│   │   ├── identity/             # models.py, schemas.py, service.py, router.py (one folder per module)
+│   │   ├── clients/
+│   │   ├── audit/
+│   │   ├── documents/            # M3
+│   │   ├── extraction/           # M3: providers/, prompts/, pipeline.py
+│   │   ├── gst/                  # identifiers, reference data; rules/ and classify.py in M4
+│   │   ├── review/               # M4
+│   │   ├── returns/              # period.py, formats/ (ReturnFormat adapters, §7.5)
+│   │   ├── reports/              # M5
+│   │   └── jobs/                 # M3
 │   └── tests/
 │       ├── unit/  integration/  tenancy/  fixtures/   # synthetic invoices only
 ├── frontend/
 │   ├── package.json              # pnpm, pinned
 │   └── src/
-│       ├── api/                  # generated client from OpenAPI
-│       ├── features/             # clients, uploads, review, returns, reports, admin
-│       ├── components/ui/        # shadcn
-│       └── routes/
+│       ├── api/                  # openapi.json + schema.d.ts generated from the backend; client.ts
+│       ├── components/ui.tsx     # the few shared Tailwind primitives (no component library)
+│       ├── lib/                  # session, labels, small helpers
+│       ├── layout/
+│       └── pages/                # one folder or file per screen
 ├── e2e/                          # Playwright
 └── infra/                        # Terraform: VPC, EC2, RDS, S3, KMS, IAM, CloudWatch
 ```

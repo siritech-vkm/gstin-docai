@@ -5,9 +5,9 @@ extracts them, classifies each invoice into the right GSTR-1 section and checks 
 rules. Staff review the exceptions beside the original document, and a second person approves the return.
 The output is JSON and Excel ready for the GST offline tool.
 
-> **Status: M1 — GSTN schema research.** The architecture is approved. No application code exists yet, so the
-> setup steps under [Local development](#local-development) describe the **planned** setup and are marked as
-> such. See the [roadmap](#roadmap).
+> **Status: M2 — foundation.** Sign-in with MFA, users and roles, clients, GST registrations, return periods
+> and the audit log work end to end. Document upload and extraction (M3) come next. See the
+> [roadmap](#roadmap).
 
 ---
 
@@ -106,14 +106,14 @@ Cross-tenant ids return 404, and storage keys are prefixed `firms/{firm_id}/`.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | Vite + React + TypeScript, Tailwind, shadcn/ui, TanStack Query/Router | A static SPA: no second server runtime. The API client is generated from OpenAPI |
+| Frontend | Vite + React + TypeScript, Tailwind, TanStack Query, React Router | A static SPA: no second server runtime. API types are generated from OpenAPI |
 | Backend | Python 3.13, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic | Typed schemas end to end, and a mature migration tool |
-| Database | PostgreSQL 16 | Data, queue, sessions, audit and RLS in one place |
+| Database | PostgreSQL 18 | Data, queue, sessions, audit and RLS in one place |
 | Documents | PyMuPDF, a QR decoder, ClamAV | Text layer and rendering, signed e-invoice QR, malware scan |
 | AI | Anthropic Claude (configurable tiers), provider abstraction | Text and vision structured extraction |
 | Reports | openpyxl | Excel workbooks and the offline-tool template |
 | Infra | Docker Compose on EC2, RDS, S3, Secrets Manager, CloudWatch, Terraform | Minimal footprint in AWS ap-south-1 (Mumbai), in the firm's own account |
-| Tests | pytest, testcontainers, Playwright | Unit, golden-file, integration, tenancy and end-to-end tests |
+| Tests | pytest against a real Postgres, Playwright (M4) | Unit, golden-file, integration, tenancy and end-to-end tests |
 
 ---
 
@@ -126,17 +126,19 @@ gstin-docai/
 │   ├── architecture/           # design docs and ADRs                ← exists
 │   ├── images/                 # diagrams used in this README        ← exists
 │   ├── questions-to-ca.md      # open questions for the CA firm      ← exists
-│   ├── gstn/                   # official schema notes and sources   (M1)
+│   ├── gstn/                   # official schema notes and sources   ← exists
 │   └── runbooks/               # deploy, backup/restore, incidents   (M6)
-├── backend/                    # FastAPI app + worker                (M2)
+├── backend/                    # FastAPI app                         ← exists
 │   ├── alembic/                # migrations, including RLS policies
-│   ├── app/modules/            # identity, clients, documents, extraction, gst,
-│   │                           # review, returns, reports, audit
-│   └── tests/
-├── frontend/                   # React SPA                           (M2)
+│   ├── app/                    # one folder per module: identity, clients, audit, gst,
+│   │                           # returns (documents, extraction, review, reports later)
+│   └── tests/                  # unit/ and integration/ (real Postgres)
+├── frontend/                   # React SPA                           ← exists
 ├── e2e/                        # Playwright                          (M4)
+├── infra/local/                # Postgres init for docker compose    ← exists
 ├── infra/                      # Terraform                           (M6)
-└── docker-compose.yml          # local stack                         (M2)
+├── .github/workflows/ci.yml    # lint, tests, type-check, build      ← exists
+└── docker-compose.yml          # local Postgres                      ← exists
 ```
 
 ---
@@ -155,50 +157,69 @@ Read [the architecture](docs/architecture/phase-1-architecture.md) and the
 
 ### Local development
 
-> **Planned. Lands in M2 and has not been verified yet.** This section will be updated with the exact,
-> tested commands when the code exists.
+Postgres runs in Docker. The API and the web app run natively, which keeps reloads fast.
 
 **Prerequisites**
 
 | Tool | Version | Used for |
 |---|---|---|
-| Docker Desktop (or Docker Engine + Compose v2) | latest stable | Postgres, MinIO (local S3), ClamAV, api, worker |
-| Python | 3.13 | backend, managed with [`uv`](https://docs.astral.sh/uv/) |
-| Node.js | 24 LTS | frontend, with `pnpm` |
-| An Anthropic API key | — | real extraction. Without one, the deterministic `fake` provider is used |
+| Docker Desktop (or Docker Engine + Compose v2) | latest stable | Postgres 18 |
+| [`uv`](https://docs.astral.sh/uv/) | latest | Python 3.13 and the backend's dependencies |
+| Node.js + `pnpm` | Node 24+, pnpm 10 | frontend |
 
-**Steps (planned)**
+**First run**
 
 ```bash
-cp .env.example .env              # fill in values; .env is git-ignored
-docker compose up -d              # postgres, minio, clamav, api, worker, web
-docker compose exec api alembic upgrade head
-docker compose exec api python -m app.cli create-firm --name "Demo Firm"
-docker compose exec api python -m app.cli create-user --firm demo-firm --role admin --email admin@example.test
+docker compose up -d --wait                  # Postgres with the gstin_owner and gstin_app roles
+
+cd backend
+uv sync
+cp .env.example .env                         # then set MFA_ENCRYPTION_KEY (the file says how)
+uv run --env-file .env alembic upgrade head  # runs as the owner role
+uv run --env-file .env python -m app.cli create-firm \
+  --name "Demo CA Firm" --slug demo --admin-email admin@example.com --admin-name "Demo Admin"
+                                             # prompts for the admin's initial password
+uv run --env-file .env uvicorn app.main:app --reload --port 8000
+
+# in a second terminal
+cd frontend
+pnpm install
+pnpm dev                                     # http://localhost:5173, proxies /api to :8000
 ```
+
+Sign in as the admin. You will be asked to choose a new password and then to enrol an authenticator app,
+because TOTP is mandatory for admins and reviewers.
 
 | Service | URL |
 |---|---|
 | Web app | http://localhost:5173 |
-| API + OpenAPI docs | http://localhost:8000/docs |
-| MinIO console | http://localhost:9001 |
+| API docs (OpenAPI) | http://localhost:8000/api/v1/docs |
+
+**After changing an API route or schema**, regenerate the frontend's types. CI fails if they are stale.
+
+```bash
+cd backend && uv run python -m scripts.export_openapi ../frontend/src/api/openapi.json
+cd ../frontend && pnpm gen:api
+```
 
 ### Configuration
 
 All configuration comes from environment variables. In production they come from AWS Secrets Manager.
-Nothing secret is committed. `.env.example` will list names only.
+Nothing secret is committed; [`backend/.env.example`](backend/.env.example) holds local placeholders only.
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Postgres connection for the app role (non-owner, RLS enforced) |
-| `DATABASE_MIGRATION_URL` | Owner role, used only by Alembic |
-| `S3_BUCKET`, `S3_ENDPOINT_URL`, `AWS_REGION` | Document storage (`S3_ENDPOINT_URL` points at MinIO locally) |
-| `SESSION_SECRET` | Signs session and CSRF tokens |
-| `EXTRACTION_PROVIDER` | `anthropic` \| `bedrock` \| `fake` |
-| `ANTHROPIC_API_KEY` | Needed when the provider is `anthropic` |
-| `EXTRACTION_MODEL_TEXT`, `EXTRACTION_MODEL_VISION`, `EXTRACTION_MODEL_ESCALATION` | Model per tier. Configuration, not code |
-| `CLAMAV_HOST` | Malware scanner |
-| `MAX_UPLOAD_MB`, `MAX_BATCH_MB` | Upload limits (defaults 25 / 500) |
+| `DATABASE_URL` | Postgres connection for the app role (non-owner, RLS enforced). Required |
+| `DATABASE_MIGRATION_URL` | Owner role, used only by Alembic and the bootstrap CLI |
+| `MFA_ENCRYPTION_KEY` | Fernet key that encrypts TOTP secrets at rest. Required |
+| `ENV` | `local` \| `test` \| `production` (default `production`) |
+| `COOKIE_SECURE` | Default `true`. Set `false` only for local http |
+| `SESSION_IDLE_MINUTES`, `SESSION_ABSOLUTE_HOURS` | Session limits (defaults 30 min / 12 h) |
+| `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MINUTES` | Lockout policy (defaults 5 / 15 min) |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Optional, for `app.cli create-firm` in scripts. Otherwise it prompts |
+
+Added in M3: S3 storage, the extraction provider and model tiers, the Anthropic API key, the malware scanner
+and upload limits.
 
 ### Deployment
 
@@ -244,26 +265,38 @@ Report vulnerabilities privately to the maintainers. Do not open public issues f
 
 ## Testing
 
-Planned coverage:
+```bash
+cd backend
+uv run pytest            # unit + integration
+uv run ruff check && uv run ruff format --check
+cd ../frontend
+pnpm typecheck && pnpm lint && pnpm build
+```
 
-- unit tests for every GST rule and the GSTIN checksum
-- golden-file tests for GSTR-1 JSON
-- integration tests against real Postgres and MinIO
-- an automated **cross-tenant test generated from the route list**
-- upload attack cases (spoofed types, zip bombs, path traversal, the EICAR test file)
-- an extraction accuracy eval set
-- Playwright end-to-end tests
+Integration tests need a **disposable** Postgres 18 and a superuser URL in `TEST_PG_ADMIN_URL`. They create
+and drop their own `gstin_test` database and roles, so never point them at a real database. CI does the same
+against a Postgres service container.
 
-One step is manual by nature: importing the output into the GSTN offline tool. It is recorded per schema
-version, not skipped.
+What is covered today:
+
+- GSTIN, UIN, TDS and NRTP check digits, pinned against the official algorithm
+- auth: lockout, MFA, replay protection, session idle and absolute expiry, CSRF and origin checks, roles
+- clients, registrations and periods, including the PAN-to-GSTIN and QRMP rules
+- **tenancy**: a sweep generated from the OpenAPI route list that calls every id route as another firm and
+  requires a 404, plus direct RLS, composite-FK and append-only-audit checks
+- migrations match the models
+
+Planned: golden-file tests for GSTR-1 JSON, upload attack cases, an extraction accuracy eval set and
+Playwright end-to-end tests. One step is manual by nature: importing the output into the GSTN offline tool.
+It is recorded per schema version, not skipped.
 
 ## Roadmap
 
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Architecture and decisions | ✅ done |
-| **M1** | **GSTN spike:** official schema, compiler on synthetic fixtures, offline-tool import | 🔄 in progress |
-| M2 | Foundation: auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA shell, CI | ⏳ |
+| M1 | GSTN spike: official schema and JSON spec (offline-tool import check deferred) | ✅ done |
+| **M2** | **Foundation:** auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | 🔄 in review |
 | M3 | Upload, queue, extraction, cost tracking, eval set | ⏳ |
 | M4 | Classification, validation engine, review UI, maker-checker | ⏳ |
 | M5 | GSTR-1 output from approved data, reports | ⏳ |
