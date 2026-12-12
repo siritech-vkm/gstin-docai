@@ -52,6 +52,24 @@ class Settings(BaseSettings):
     # --- Worker and job queue ---
     job_lease_seconds: int = Field(default=600, ge=30, le=7200)
     worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
+    # Comma-separated job kinds this worker process runs; empty runs every kind. Lets extraction workers
+    # (slow, network-bound) scale separately from preparation workers (CPU-bound), e.g.
+    # WORKER_KINDS=document.extract.
+    worker_kinds: str = ""
+
+    # --- Extraction (architecture doc §6). Model ids and effort are configuration, chosen by the eval. ---
+    extraction_provider: Literal["anthropic", "fake"] = "anthropic"
+    # Optional: without it the SDK resolves credentials itself (ANTHROPIC_API_KEY in the process
+    # environment, or an `ant auth login` profile on a developer machine).
+    anthropic_api_key: SecretStr | None = None
+    extraction_model: str = "claude-opus-5-5"
+    # Second, stronger model tried once when the first output fails the schema or arithmetic checks.
+    extraction_escalation_model: str | None = None
+    extraction_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    extraction_max_pages: int = Field(default=50, ge=1, le=100)
+    extraction_max_output_tokens: int = Field(default=64000, ge=4000, le=128000)
+    # A page counts as having a usable text layer at this many characters; otherwise pages go as images.
+    extraction_min_text_chars: int = Field(default=20, ge=1, le=1000)
 
     @model_validator(mode="after")
     def _production_guards(self) -> "Settings":
@@ -59,6 +77,8 @@ class Settings(BaseSettings):
             raise ValueError("SCANNER=disabled is not allowed in production")
         if self.env == "production" and self.storage_dir is None:
             raise ValueError("STORAGE_DIR is required in production")
+        if self.env == "production" and self.extraction_provider == "fake":
+            raise ValueError("EXTRACTION_PROVIDER=fake is not allowed in production")
         return self
 
     @property

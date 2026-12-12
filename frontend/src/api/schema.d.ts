@@ -262,6 +262,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document Invoices
+         * @description Invoices extracted from the document, in page order. Empty until the document is `extracted`.
+         */
+        get: operations["document_invoices_api_v1_documents__document_id__invoices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/pages/{n}": {
         parameters: {
             query?: never;
@@ -488,6 +508,10 @@ export interface components {
         };
         /** BatchOut */
         BatchOut: {
+            /** Ai Cost Complete */
+            ai_cost_complete: boolean;
+            /** Ai Cost Usd */
+            ai_cost_usd: string;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -639,25 +663,158 @@ export interface components {
         };
         /**
          * DocumentStatus
-         * @description Architecture doc §2 state machine. M3 part 1 stops at `queued` (ready for extraction).
+         * @description Architecture doc §2 state machine. M4 adds the review states after `extracted`.
          * @enum {string}
          */
-        DocumentStatus: "uploaded" | "queued" | "failed" | "rejected" | "duplicate" | "expanded";
+        DocumentStatus: "uploaded" | "queued" | "processing" | "extracted" | "failed" | "rejected" | "duplicate" | "expanded";
         /**
          * EinvoicePolicy
          * @description What to do with IRN-bearing B2B invoices that the IRP already auto-populates into GSTR-1.
          * @enum {string}
          */
         EinvoicePolicy: "include_all" | "exclude_irn";
+        /** EvidenceOut */
+        EvidenceOut: {
+            /** Page */
+            page: number | null;
+            /** Quote */
+            quote: string | null;
+            /** Source */
+            source: string;
+        };
         /**
          * FilingFrequency
          * @enum {string}
          */
         FilingFrequency: "monthly" | "quarterly";
+        /** FlagOut */
+        FlagOut: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string | null;
+            /** Field */
+            field: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * InvoiceOut
+         * @description Values as extracted, unreviewed. Money is a decimal string in JSON, never a float.
+         */
+        InvoiceOut: {
+            /** Cess */
+            cess: string | null;
+            /** Cgst */
+            cgst: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Doc Date */
+            doc_date: string | null;
+            /** Doc Number */
+            doc_number: string | null;
+            /** Doc Type */
+            doc_type: string | null;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /** Field Confidence */
+            field_confidence: {
+                [key: string]: string;
+            };
+            /** Field Evidence */
+            field_evidence: {
+                [key: string]: components["schemas"]["EvidenceOut"];
+            };
+            /** First Page */
+            first_page: number;
+            /** Flags */
+            flags: components["schemas"]["FlagOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Igst */
+            igst: string | null;
+            /** Irn */
+            irn: string | null;
+            /** Last Page */
+            last_page: number;
+            /** Line Items */
+            line_items: components["schemas"]["LineItemOut"][];
+            /** Original Doc Date */
+            original_doc_date: string | null;
+            /** Original Doc Number */
+            original_doc_number: string | null;
+            /** Place Of Supply */
+            place_of_supply: string | null;
+            /** Port Code */
+            port_code: string | null;
+            /** Qr Present */
+            qr_present: boolean;
+            /** Recipient Gstin */
+            recipient_gstin: string | null;
+            /** Recipient Name */
+            recipient_name: string | null;
+            /** Reverse Charge */
+            reverse_charge: boolean | null;
+            /** Review Status */
+            review_status: string;
+            /** Round Off */
+            round_off: string | null;
+            /** Sgst */
+            sgst: string | null;
+            /** Shipping Bill Date */
+            shipping_bill_date: string | null;
+            /** Shipping Bill Number */
+            shipping_bill_number: string | null;
+            /** Supplier Gstin */
+            supplier_gstin: string | null;
+            /** Supplier Name */
+            supplier_name: string | null;
+            /** Taxable Value */
+            taxable_value: string | null;
+            /** Total Value */
+            total_value: string | null;
+            /** Version */
+            version: number;
+        };
+        /** LineItemOut */
+        LineItemOut: {
+            /** Cess */
+            cess: string | null;
+            /** Cgst */
+            cgst: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Description */
+            description: string | null;
+            /** Gst Rate */
+            gst_rate: string | null;
+            /** Hsn Sac */
+            hsn_sac: string | null;
+            /** Igst */
+            igst: string | null;
+            /** Line No */
+            line_no: number;
+            /** Page */
+            page: number | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Sgst */
+            sgst: string | null;
+            /** Taxable Value */
+            taxable_value: string | null;
+            /** Unit */
+            unit: string | null;
+            /** Unit Price */
+            unit_price: string | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -1437,6 +1594,37 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    document_invoices_api_v1_documents__document_id__invoices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"][];
                 };
             };
             /** @description Validation Error */

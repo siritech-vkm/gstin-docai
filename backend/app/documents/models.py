@@ -20,20 +20,18 @@ from app.core.db import Base, IdMixin, TimestampMixin
 
 
 class DocumentStatus(StrEnum):
-    """Architecture doc §2 state machine. M3 part 1 stops at `queued` (ready for extraction)."""
+    """Architecture doc §2 state machine. M4 adds the review states after `extracted`."""
 
     UPLOADED = "uploaded"  # stored; waiting for the malware scan and page preparation
     QUEUED = "queued"  # scanned and prepared; waiting for extraction
+    PROCESSING = "processing"  # being read by the AI extraction
+    EXTRACTED = "extracted"  # invoices extracted; waiting for review
     FAILED = "failed"  # cannot be processed as is; may be retried
     REJECTED = "rejected"  # refused for good (malware, unsupported entry in a ZIP)
     DUPLICATE = "duplicate"  # same content already uploaded for this registration; not processed
     EXPANDED = "expanded"  # a ZIP container; its files are separate documents
 
 
-TERMINAL_FOR_NOW = frozenset(
-    {DocumentStatus.QUEUED, DocumentStatus.FAILED, DocumentStatus.REJECTED, DocumentStatus.DUPLICATE,
-     DocumentStatus.EXPANDED}
-)  # fmt: skip
 RETRYABLE = frozenset({DocumentStatus.FAILED, DocumentStatus.DUPLICATE})
 
 

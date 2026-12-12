@@ -1,0 +1,15 @@
+{
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "retrieved": "2026-12-12",
+  "unit": "USD per million tokens, Claude API (first party), standard speed, global inference",
+  "models": {
+    "claude-opus-5-5": {"input": "4", "output": "20", "cache_write_5m": "5", "cache_read": "0.20"},
+    "claude-sonnet-5-5": {"input": "2", "output": "10", "cache_write_5m": "2.50", "cache_read": "0.10"},
+    "claude-haiku-5-5": {"input": "0.10", "output": "0.50", "cache_write_5m": "0.125", "cache_read": "0.01",
+                         "note": "prompts up to 100,000 tokens; larger prompts are priced higher and get no cost here"},
+    "claude-fable-5-2": {"input": "8", "output": "40", "cache_write_5m": "10", "cache_read": "0.20"},
+    "claude-opus-5": {"input": "5", "output": "25", "cache_write_5m": "6.25", "cache_read": "0.50"},
+    "claude-opus-4-8": {"input": "5", "output": "25", "cache_write_5m": "6.25", "cache_read": "0.50"},
+    "claude-sonnet-5": {"input": "2", "output": "10", "cache_write_5m": "2.50", "cache_read": "0.20"}
+  }
+}

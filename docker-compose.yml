@@ -24,7 +24,7 @@ services:
   # SCANNER=clamd in backend/.env. The first start downloads signatures, which takes a few minutes.
   # clamd's StreamMaxLength (25M in the image's default clamd.conf) must be at least UPLOAD_MAX_FILE_MB.
   clamav:
-    image: clamav/clamav:stable
+    image: clamav/clamav-debian:stable  # multi-arch (amd64 + arm64); clamav/clamav is amd64-only
     profiles: ["scan"]
     ports:
       - "127.0.0.1:3310:3310"

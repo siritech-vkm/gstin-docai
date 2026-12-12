@@ -25,6 +25,8 @@ from app.core.db import bind_tenant, new_session
 from app.documents import pipeline
 from app.documents.scanner import get_scanner
 from app.documents.storage import get_storage
+from app.extraction import pipeline as extraction
+from app.extraction.provider import get_provider
 from app.jobs import service as jobs
 from app.jobs.models import Job
 
@@ -46,7 +48,20 @@ def default_handlers() -> dict[str, Handler]:
             ),
             give_up=pipeline.give_up_prepare,
         ),
+        extraction.KIND_EXTRACT: Handler(
+            run=lambda db, job: extraction.run_extract(
+                db, job, settings=s, storage=get_storage(), provider=get_provider()
+            ),
+            give_up=extraction.give_up_extract,
+        ),
     }
+
+
+def select_handlers(all_handlers: dict[str, Handler], kinds: str) -> dict[str, Handler]:
+    wanted = {k.strip() for k in kinds.split(",") if k.strip()}
+    if unknown := wanted - set(all_handlers):
+        raise SystemExit(f"WORKER_KINDS names unknown job kinds: {sorted(unknown)}")
+    return {k: h for k, h in all_handlers.items() if not wanted or k in wanted}
 
 
 class LeaseLost(Exception):
@@ -114,7 +129,7 @@ def main() -> None:
     s = get_settings()
     get_storage()  # fail fast on missing storage configuration
     worker_id = new_worker_id()
-    handlers = default_handlers()
+    handlers = select_handlers(default_handlers(), s.worker_kinds)
     stop = threading.Event()
 
     def _stop(signum: int, _frame: object) -> None:
@@ -123,7 +138,14 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
-    log.info("worker %s started: kinds=%s scanner=%s", worker_id, sorted(handlers), s.scanner)
+    log.info(
+        "worker %s started: kinds=%s scanner=%s extraction=%s/%s",
+        worker_id,
+        sorted(handlers),
+        s.scanner,
+        s.extraction_provider,
+        s.extraction_model,
+    )
     while not stop.is_set():
         try:
             busy = run_once(worker_id, handlers)

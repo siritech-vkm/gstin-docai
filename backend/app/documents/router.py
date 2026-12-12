@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Annotated, BinaryIO
 from urllib.parse import quote
 
@@ -10,15 +11,20 @@ from app.documents import service
 from app.documents.models import Document, UploadBatch
 from app.documents.schemas import BatchOut, DocumentOut, UploadOut
 from app.documents.storage import CHUNK, Storage, get_storage
+from app.extraction import service as extraction
+from app.extraction.schemas import InvoiceOut, LineItemOut
 from app.identity.deps import CanRead, CanWriteDocuments, Cfg, Db
 
 router = APIRouter(tags=["documents"])
 Store = Annotated[Storage, Depends(get_storage)]
 
 
-def _batch_out(b: UploadBatch, counts: dict[str, int]) -> BatchOut:
+def _batch_out(
+    b: UploadBatch, counts: dict[str, int], cost: tuple[Decimal, bool] = (Decimal(0), True)
+) -> BatchOut:
     return BatchOut(id=b.id, return_period_id=b.return_period_id, total_bytes=b.total_bytes,
-                    created_by=b.created_by, created_at=b.created_at, counts=counts)  # type: ignore[arg-type]  # fmt: skip
+                    created_by=b.created_by, created_at=b.created_at, counts=counts,  # type: ignore[arg-type]
+                    ai_cost_usd=cost[0], ai_cost_complete=cost[1])  # fmt: skip
 
 
 def _stream(f: BinaryIO) -> Iterator[bytes]:
@@ -36,14 +42,15 @@ def create_batch(period_id: uuid.UUID, p: CanWriteDocuments, db: Db) -> BatchOut
 @router.get("/periods/{period_id}/batches", response_model=list[BatchOut])
 def list_batches(period_id: uuid.UUID, _: CanRead, db: Db) -> list[BatchOut]:
     batches = service.list_batches(db, period_id)
-    counts = service.batch_counts(db, [b.id for b in batches])
-    return [_batch_out(b, counts[b.id]) for b in batches]
+    ids = [b.id for b in batches]
+    counts, costs = service.batch_counts(db, ids), extraction.batch_costs(db, ids)
+    return [_batch_out(b, counts[b.id], costs[b.id]) for b in batches]
 
 
 @router.get("/batches/{batch_id}", response_model=BatchOut)
 def get_batch(batch_id: uuid.UUID, _: CanRead, db: Db) -> BatchOut:
     b = service.get_batch(db, batch_id)
-    return _batch_out(b, service.batch_counts(db, [b.id])[b.id])
+    return _batch_out(b, service.batch_counts(db, [b.id])[b.id], extraction.batch_costs(db, [b.id])[b.id])
 
 
 @router.post(
@@ -104,3 +111,17 @@ def document_content(document_id: uuid.UUID, p: CanRead, db: Db, storage: Store)
 def document_page(document_id: uuid.UUID, n: int, _: CanRead, db: Db, storage: Store) -> StreamingResponse:
     f = service.open_page(db, document_id, n, storage)
     return StreamingResponse(_stream(f), media_type="image/png")
+
+
+@router.get("/documents/{document_id}/invoices", response_model=list[InvoiceOut])
+def document_invoices(document_id: uuid.UUID, _: CanRead, db: Db) -> list[InvoiceOut]:
+    """Invoices extracted from the document, in page order. Empty until the document is `extracted`."""
+    service.get_document(db, document_id)  # 404 for unknown and cross-tenant ids
+    return [
+        InvoiceOut.model_validate(
+            {**{c: getattr(inv, c) for c in InvoiceOut.model_fields if hasattr(inv, c)},
+             "qr_present": inv.qr is not None,
+             "line_items": [LineItemOut.model_validate(ln) for ln in lines]}
+        )
+        for inv, lines in extraction.document_invoices(db, document_id)
+    ]  # fmt: skip

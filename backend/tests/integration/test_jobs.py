@@ -266,15 +266,29 @@ def test_real_worker_process_prepares_a_document_and_stops_on_sigterm(world, own
                             stderr=subprocess.STDOUT)  # fmt: skip
     try:
         deadline = time.monotonic() + 30
-        while doc(p, d["id"])["status"] == "uploaded":
+        while doc(p, d["id"])["status"] in ("uploaded", "queued", "processing"):
             assert proc.poll() is None, proc.stdout.read().decode()
             assert time.monotonic() < deadline, "worker did not process the document"
             time.sleep(0.2)
-        assert doc(p, d["id"])["status"] == "queued"
+        # Preparation, then extraction (fake provider in tests).
+        assert doc(p, d["id"])["status"] == "extracted"
     finally:
         proc.send_signal(signal.SIGTERM)
         out = proc.communicate(timeout=15)[0].decode()
     assert proc.returncode == 0, out
     assert re.search(r"worker \S+ stopped", out), out
     assert "Traceback" not in out, out
-    assert owner.scalar(text("select status from jobs")) == "succeeded"
+    jobs = dict(owner.execute(text("select kind, status from jobs")).all())
+    assert jobs == {"document.prepare": "succeeded", "document.extract": "succeeded"}
+    assert owner.scalar(text("select count(*) from invoices")) == 1
+
+
+def test_worker_kinds_selects_handlers():
+    from app.worker import Handler, select_handlers
+
+    h = Handler(run=lambda db, job: None, give_up=lambda db, job, e: None)
+    allh = {"document.prepare": h, "document.extract": h}
+    assert set(select_handlers(allh, "")) == set(allh)
+    assert set(select_handlers(allh, " document.extract ")) == {"document.extract"}
+    with pytest.raises(SystemExit, match="unknown"):
+        select_handlers(allh, "document.extract,nope")

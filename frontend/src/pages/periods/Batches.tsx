@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { Badge, Button, ErrorBanner, Modal, Spinner, Table, Td } from "../../components/ui";
-import { DOC_STATUS, formatBytes, IN_PROGRESS } from "../../lib/documents";
+import { DOC_STATUS, formatBytes, formatUsd, IN_PROGRESS } from "../../lib/documents";
+import { Invoices } from "./Invoices";
 
 type Batch = Schemas["BatchOut"];
 type Doc = Schemas["DocumentOut"];
@@ -14,7 +15,8 @@ export function Batches({ periodId, canRetry }: { periodId: string; canRetry: bo
     queryFn: () =>
       unwrap(api.GET("/api/v1/periods/{period_id}/batches", { params: { path: { period_id: periodId } } })),
     // Keep counts fresh while anything is still being checked.
-    refetchInterval: (q) => (q.state.data?.some((b) => (b.counts.uploaded ?? 0) > 0) ? POLL_MS : false),
+    refetchInterval: (q) =>
+      q.state.data?.some((b) => [...IN_PROGRESS].some((s) => (b.counts[s] ?? 0) > 0)) ? POLL_MS : false,
   });
 
   if (batches.isPending) return <Spinner />;
@@ -65,6 +67,13 @@ function BatchDocuments({ batch, canRetry }: { batch: Batch; canRetry: boolean }
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-slate-700">
           Uploaded {new Date(batch.created_at).toLocaleString()} · {formatBytes(batch.total_bytes)}
+          {Number(batch.ai_cost_usd) > 0 && (
+            <span className="text-slate-500" title="AI cost of reading this batch">
+              {" "}
+              · AI {formatUsd(batch.ai_cost_usd)}
+              {!batch.ai_cost_complete && "+"}
+            </span>
+          )}
         </h3>
         <Counts counts={batch.counts} />
       </header>
@@ -83,7 +92,9 @@ function BatchDocuments({ batch, canRetry }: { batch: Batch; canRetry: boolean }
             <Td className="text-xs text-slate-600">
               {d.failure_detail ??
                 (d.duplicate_of_id ? "Same file was already uploaded for this GSTIN" : null) ??
-                (d.pages && d.pages.every((pg) => pg.text_chars === 0) ? "No text layer: will be read from the image" : "")}
+                (d.status !== "extracted" && d.pages && d.pages.every((pg) => pg.text_chars === 0)
+                  ? "No text layer: will be read from the image"
+                  : "")}
             </Td>
             <Td className="space-x-1 whitespace-nowrap text-right">
               {d.page_count != null && (
@@ -108,8 +119,16 @@ function BatchDocuments({ batch, canRetry }: { batch: Batch; canRetry: boolean }
           </tr>
         ))}
       </Table>
-      <Modal open={preview !== null} title={preview?.original_filename ?? ""} onClose={() => setPreview(null)}>
-        {preview && <Pages doc={preview} />}
+      <Modal open={preview !== null} title={preview?.original_filename ?? ""} onClose={() => setPreview(null)} wide>
+        {preview &&
+          (preview.status === "extracted" ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Pages doc={preview} />
+              <Invoices documentId={preview.id} />
+            </div>
+          ) : (
+            <Pages doc={preview} />
+          ))}
       </Modal>
     </section>
   );
