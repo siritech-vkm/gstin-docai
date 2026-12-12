@@ -29,6 +29,7 @@ are fine. Please add a note wherever the answer differs by client.
 | 2.3 | B | Do any clients file **quarterly under QRMP**? If so, do they use **IFF** in the first two months of the quarter? | |
 | 2.4 | B | Do any clients have **more than one GSTIN** (multiple states)? | |
 | 2.5 | C | Any **composition**, **SEZ unit/developer**, or **casual taxable person** registrations among your clients? | |
+| 2.6 | B | Should the tool **refuse GSTR-1 periods for composition registrations**? Our understanding is that composition taxpayers file CMP-08 and GSTR-4, not GSTR-1, but we will not build a rule without your confirmation and an official source. Today the tool allows it. | |
 
 ## 3. Types of supplies
 

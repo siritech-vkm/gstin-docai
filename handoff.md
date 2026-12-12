@@ -1,112 +1,47 @@
 # Handoff
 
-## 🕒 Session Summary (2026-12-12, second session)
+## Session summary (2026-12-12, third session)
 
-- **Objective:** M3 part 1 (v0.4.0): upload intake, job queue, worker, malware-scan seam, page preparation, and
-  the upload UI.
-- **Status:** ✅ Implemented and tested locally; PR #6 is open as "v0.4.0 — M3 part 1: …" on branch
-  `m3/upload-extraction`, with green CI. Not merged.
-- **Milestones:** M0, M1 and M2 (PR #5) are merged. M3 part 1 is in review. M3 part 2 (extraction) is next.
+- **Merged to main, each after green CI:**
+  - PR #7, **v0.4.1**: M3 part 2. AI extraction, cost tracking and the eval harness.
+  - PR #8, **v0.4.2**: firm dashboard, client search (now including GSTIN), light/dark theme, and a footer with the build number.
+  - PR #9, **v0.4.3**: login names per firm, the firm 2FA policy, SMS codes (sender pending), the platform super-admin, and `created_by`.
+- **PR v0.4.4** (`review/hardening`): 13 fixes from a whole-codebase review. See architecture decision 20.
+- **Milestones:** M0 to M3 are done. M4 is next: classification, the validation engine, the review UI, and maker-checker.
 
-Standing rules are in [`CLAUDE.md`](CLAUDE.md). The design is in
-[`docs/architecture/phase-1-architecture.md`](docs/architecture/phase-1-architecture.md); decisions 11–14 in §12.1
-record this session's choices.
+Standing rules are in [`CLAUDE.md`](CLAUDE.md). Design decisions 15–19 in §12.1 of
+[`docs/architecture/phase-1-architecture.md`](docs/architecture/phase-1-architecture.md) record this session.
 
-## 🛠️ Technical Context
+## Decisions with the owner (2026-12-12)
 
-### Decisions made with the owner (2026-12-12)
-- **Storage:** a local folder behind a `Storage` interface (`STORAGE_DIR`), not MinIO. S3 comes in M6.
-- **Malware:** a clamd INSTREAM client plus a ClamAV compose service behind `--profile scan`.
-  `SCANNER=disabled` is refused in production.
-- **Two PRs for M3.** This one ends with documents at `queued`, meaning ready for extraction.
-- **Frontend in M3:** an upload screen and batch/document status on a period page.
+- **Models:** the eval decides. The default is `claude-opus-5-5`, with server-side refusal fallback on. The eval is built
+  but **not run**, so nothing has been spent. Paid runs need `--yes-spend`; credentials come from `ant auth login` or
+  `ANTHROPIC_API_KEY`.
+- **E-invoice QR:** values are decoded and cross-checked. The signature is **not verified** until NIC's public key is
+  officially sourced (SOURCES.md S5).
+- **Identity:**
+  - Login names are unique per firm, and sign-in asks for a firm code. Several logins can share one email.
+  - Super-admin is per CA firm: a platform operator manages firms, and each firm's Admin manages its own users too.
+  - SMS goes through AWS SNS (DLT in India).
+  - Each firm chooses its 2FA method. 2FA is always on for Admin, Reviewer and Super-admin.
 
-### Decision made by me, flagged for review
-- **pypdfium2 instead of PyMuPDF.** PyMuPDF is AGPL, and the licence is still open. Decision 13 in the doc.
+## Open items, highest first
 
-### What exists now
-- **`backend/app/documents/`**
-  - `intake.py`: pure checks. Magic-byte sniffing, filename cleaning, a spool that hashes, and ZIP expansion
-    with limits on entries, total size, per-entry ratio and per-entry size. Sizes are measured as data is
-    read, never taken from headers. Nested or encrypted ZIPs are refused.
-  - `storage.py`: `LocalStorage`, with atomic writes and keys validated by regex as
-    `firms/{firm}/documents/{doc}/…`.
-  - `scanner.py`: `ClamdScanner` and `DisabledScanner`.
-  - `render.py`: a standalone script run as `python -I` in a child process. It contains no `app` imports.
-  - `pipeline.py`: the `document.prepare` job and `run_render`. The job handles timeout and crash results,
-    does a sha256 integrity check, and does its slow work without row locks. It then re-checks
-    `status` and `version` before writing.
-  - `service.py`: upload, idempotent per (batch, sha256).
-    - Duplicates are detected per registration under an advisory lock, and are warned and linked, not rejected.
-    - Stored objects are cleaned up on failure.
-    - Retry, and "process anyway" for duplicates.
-  - `router.py`
-- **`backend/app/jobs/`**: the queue.
-  - The `jobs_claim` SECURITY DEFINER function uses SKIP LOCKED and a lease. It is the only cross-firm query and returns ids only.
-  - Finishing a job checks `locked_by`.
-  - Backoff is 10 s doubling, capped at 10 minutes.
-- **`backend/app/worker.py`**: `python -m app.worker`, one job at a time; SIGTERM is graceful. Any exception is
-  retried up to `max_attempts` (8 for prepare, about 20 minutes), then `give_up` marks the document failed.
-- **`backend/app/core/limits.py`**: ASGI body-size limit. 1 MB for JSON; file limit + 1 MB for the upload
-  route. It counts chunked bodies as they stream.
-- **Migration `0002`**: `upload_batches`, `documents` and `jobs`, with RLS, composite foreign keys, and no
-  DELETE grant for the app role.
-- **Frontend**
-  - `pages/periods/`: `PeriodPage`, `Uploader` (one batch per drop, 3 uploads in parallel) and `Batches`
-    (polls while anything is "Checking"; page preview modal, download, retry).
-  - Period chips on the client page now link to the period page.
+1. **AWS SNS sender** (`app/identity/sms.py`). The India DLT message-attribute names could not be confirmed, because AWS's
+   pages render client-side. Get them from the AWS console or docs in a browser, then add `SnsSender` (boto3) and
+   `SMS_PROVIDER=sns`, with the DLT entity and template ids as config. Until then, firms cannot pick SMS.
+2. **Run the eval** on synthetic data, then on the CA firm's sample invoices, and choose the model. The owner pays for this.
+3. **ClamAV `AlertExceedsMax`** must be on in production (M6). With the defaults, content over clamd's limits is reported clean.
+4. **Scaling prerequisites:** S3 storage (M6), a queue-depth metric, a global cap on concurrent model calls, and windowed
+   extraction for files over 50 pages.
+5. The UI for v0.4.2 and v0.4.3 was type-checked, linted and built, but **not clicked through in a browser**.
+6. Retention for finished jobs.
 
-### Tests
-- **Results:** 159 backend tests pass, also with `-W error::DeprecationWarning`; ruff is clean; the frontend
-  typecheck, lint and build pass; the API types are in sync.
-- **What they cover:**
-  - unit: intake, ZIP attacks, storage keys, clamd protocol against a fake server, rendering (encrypted,
-    corrupt, too many pages, bombs, EXIF, timeout, crash), settings guards
-  - integration: the upload flow, all refusals, limits including chunked bodies, idempotency, races,
-    duplicates, ZIP handling, malware, scanner-outage backoff then retry, tampered storage, roles, CSRF
-  - the cross-tenant 404 sweep, now including the new routes
-  - a 100-document batch (upload 0.7 s; processing 8.7 s)
-  - a real `python -m app.worker` subprocess, including SIGTERM
-- **Manual end-to-end run:** Playwright against real uvicorn, worker and Vite processes on a scratch database.
-  It passed: upload of a PDF, a photo, a scan, an encrypted PDF, a spoofed file and a ZIP, then statuses,
-  preview, download, "process anyway" and retry. The script is not committed; e2e is planned for M4.
-- **Bug found by the e2e run, now fixed and tested:** the worker process didn't import `app.models`, so
-  foreign keys failed at flush. In-process tests hid it. The real-worker test catches it, and fails without
-  the fix.
+## Useful commands
 
-### Watch out for
-- **ClamAV has never actually run**: Docker isn't running on this machine, and CI doesn't start it. The
-  protocol is tested against a fake. Not verified:
-  - the compose service's healthcheck (`clamdcheck.sh`)
-  - `StreamMaxLength` (25M by default) against the 25 MB upload limit
-- **`RLIMIT_AS` of 2 GB on the render child** applies on Linux only (macOS ignores it). Verified on CI:
-  Linux, 159 passed.
-- **The `jobs` table grows forever**: there is no cleanup of succeeded jobs yet. Add retention before
-  production.
-- **Logs use the plain format.** Worker lines carry job ids in the message text. Structured JSON logs come in M6.
-- **The version is kept in four places:** `VERSION`, `backend/pyproject.toml`, `frontend/package.json` and
-  `backend/app/main.py`.
-- **gh:** always run `GH_TOKEN=$(env -u GH_TOKEN gh auth token --user siritech-vkm) gh …`.
-
-## 📋 To-Do List (Next Session)
-
-- [ ] PR #6 (v0.4.0) has green CI and is awaiting review and merge. When it merges, delete the local branch.
-- [ ] Verify ClamAV for real when Docker is available. Upload the EICAR test string with `SCANNER=clamd`.
-- [ ] **M3 part 2 (v0.4.1):**
-  - [ ] Extraction provider seam (`fake` and `anthropic`). Read the `claude-api` skill and the docs first;
-    never choose a model from memory.
-  - [ ] Order: QR decode, then text LLM (when `text_chars` > 0), then vision LLM.
-  - [ ] `extraction_runs` are immutable; unknown values stay `None`.
-  - [ ] Cost tracking (`ai_usage`), and a synthetic eval set with field-level precision and recall.
-  - [ ] New job kind `document.extract`, enqueued when prepare reaches `queued`. Add `processing` and
-    `extracted` states.
-  - [ ] Needs an Anthropic API key from the owner for the paid eval run.
-- [ ] Retention or cleanup for finished jobs.
-- [ ] Deferred:
-  - Docker sandbox for the offline tool
-  - breached-password check
-  - licence choice (now unconstrained by AGPL)
-  - GSTN API-portal schema
-  - HEIC, TIFF and WebP uploads (rejected today with a clear message)
-- [ ] Open CA questions are in `docs/questions-to-ca.md`. Sample invoices (Q1.5) are still needed for a real
-  accuracy eval.
+```bash
+cd backend && uv run pytest                     # needs TEST_PG_ADMIN_URL (disposable Postgres 18)
+uv run python -m evals.run --provider fake --per-kind 1
+uv run python -m app.cli create-platform-admin --login ops --email ops@example.com --name "Ops"
+docker compose --profile scan up -d --wait      # ClamAV (clamav/clamav-debian, multi-arch)
+```

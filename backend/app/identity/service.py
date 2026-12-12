@@ -125,7 +125,8 @@ def login(
         raise _invalid_login()
 
     bind_tenant(db, row.firm_id)
-    user = db.get(User, row.id)
+    # Row lock: parallel attempts must not lose failure counts or both pass the TOTP replay check.
+    user = db.get(User, row.id, with_for_update=True)
     firm = db.get(Firm, row.firm_id)
     assert user is not None and firm is not None
     now = utcnow()
@@ -389,18 +390,43 @@ def create_user(
         raise AppError(422, "ROLE_NOT_ASSIGNABLE", "Super-admins are created by the operator, not here")
     login, email = login.strip().lower(), email.strip().lower()
     _require_password_ok(password, email)
+    _require_phone_if_sms_only(db, p.firm_id, role.value, phone, True)
+    taken = conflict("LOGIN_TAKEN", "This login name is already used in your firm")
     if db.scalar(select(User.id).where(User.login == login)):
-        raise conflict("LOGIN_TAKEN", "This login name is already used in your firm")
+        raise taken
     user = User(
         firm_id=p.firm_id, login=login, email=email, phone=phone, name=name.strip(), role=role.value,
         password_hash=security.hash_password(password), must_change_password=True,
     )  # fmt: skip
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:  # created by someone else between the check and the insert
+        db.rollback()
+        if getattr(exc.orig, "sqlstate", None) == "23505":
+            raise taken from exc
+        raise
     audit.record(db, firm_id=p.firm_id, actor_user_id=p.user_id, action="user.created",
                  entity_type="user", entity_id=user.id, meta={"role": role.value, "login": login})  # fmt: skip
     db.commit()
     return user
+
+
+def _require_phone_if_sms_only(
+    db: Session, firm_id: uuid.UUID, role: str, phone: str | None, active: bool
+) -> None:
+    """In an SMS-only firm, a login that must use 2FA cannot be left without a phone: it could not sign in."""
+    firm = get_firm(db, firm_id)
+    probe = User(role=role)
+    if active and not phone and firm.mfa_method == MfaMethod.SMS and mfa_required(firm, probe):
+        raise AppError(
+            422, "PHONE_REQUIRED", "Your firm signs in with SMS codes: this login needs a phone number"
+        )
+
+
+def _lock_admins(db: Session) -> None:
+    """Serialise changes that could remove the firm's last admin (two admins demoting each other at once)."""
+    db.execute(text("select pg_advisory_xact_lock(hashtext('admins:' || current_setting('app.firm_id')))"))
 
 
 def _active_admins(db: Session) -> int:
@@ -412,6 +438,7 @@ def update_user(
     name: str | None, role: Role | None, is_active: bool | None,
     email: str | None = None, phone: str | None = None, clear_phone: bool = False,
 ) -> User:  # fmt: skip
+    _lock_admins(db)
     user = get_user(db, user_id, lock=True)
     if role is not None and role not in FIRM_ROLES:
         raise AppError(422, "ROLE_NOT_ASSIGNABLE", "Super-admins are created by the operator, not here")
@@ -440,6 +467,7 @@ def update_user(
         user.phone = None
     elif phone is not None:
         user.phone = phone
+    _require_phone_if_sms_only(db, user.firm_id, user.role, user.phone, user.is_active)
     after = {"name": user.name, "role": user.role, "is_active": user.is_active, "email": user.email,
              "phone": user.phone}  # fmt: skip
     user.version += 1
@@ -511,6 +539,15 @@ def update_firm_security(
                            {"logins": stranded})  # fmt: skip
     before = {"mfa_method": firm.mfa_method, "mfa_other_roles": firm.mfa_other_roles}
     firm.mfa_method, firm.mfa_other_roles = mfa_method.value, mfa_other_roles.value
+    # Sessions signed in without a second factor must sign in again under the new policy, rather than be
+    # stranded on a setup step the new method may not offer.
+    db.execute(
+        update(UserSession)
+        .where(
+            UserSession.firm_id == firm.id, UserSession.mfa_ok.is_(False), UserSession.revoked_at.is_(None)
+        )
+        .values(revoked_at=utcnow())
+    )
     audit.record(db, firm_id=p.firm_id, actor_user_id=p.user_id, action="firm.security_updated",
                  entity_type="firm", entity_id=firm.id,
                  meta=audit.changes(before, {"mfa_method": firm.mfa_method,

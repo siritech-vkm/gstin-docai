@@ -332,6 +332,9 @@ class _Stream:
     def __exit__(self, *a: object) -> None:
         return None
 
+    def __iter__(self) -> Any:
+        return iter(())  # no events needed: the provider only watches the clock while they arrive
+
     def get_final_message(self) -> Any:
         return self.outcome
 
@@ -411,3 +414,11 @@ def test_connection_error_is_transient(tmp_path):
     err = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
     with pytest.raises(ProviderTransient):
         _provider(err).extract(ExtractionRequest("claude-opus-5-5", "text", _pages(tmp_path, ["x"])))
+
+
+@pytest.mark.parametrize("total", [1e14, 1e30, -1e14])
+def test_qr_total_out_of_range_is_not_used(total):
+    """The QR is not signature-checked: a forged huge total must neither crash nor be stored."""
+    inv = typed(reply())
+    checks.cross_check_qr(inv, [_q(TotInvVal=total)])
+    assert inv.values["total_value"] is None and ("QR_UNUSABLE", "total_value") in codes(inv)

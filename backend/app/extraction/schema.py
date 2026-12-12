@@ -137,8 +137,21 @@ def _conf(v: Any, where: str) -> str:
     return str(v)
 
 
+def has_nul(v: Any) -> bool:
+    """Whether any string in a decoded JSON value holds a NUL character (Postgres text cannot store one)."""
+    if isinstance(v, str):
+        return "\x00" in v
+    if isinstance(v, dict):
+        return any(has_nul(k) or has_nul(x) for k, x in v.items())
+    if isinstance(v, list):
+        return any(has_nul(x) for x in v)
+    return False
+
+
 def parse(data: Any, *, page_count: int) -> list[InvoiceOut]:
     """Validate the decoded JSON reply strictly. Page numbers must lie within the document."""
+    if has_nul(data):
+        raise OutputInvalid("the reply contains a NUL character, which cannot be stored")
     root = _exact_keys(data, {"invoices"}, "root")
     if not isinstance(root["invoices"], list):
         raise OutputInvalid("invoices: expected an array")

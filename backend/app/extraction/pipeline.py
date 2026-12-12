@@ -132,7 +132,10 @@ class Extractor:
             data = json.loads(result.raw_text)
         except ValueError:
             data = None
-        raw = data if data is not None else {"unparsed_text": result.raw_text}
+        # Postgres text and JSONB cannot hold NUL: never let one stop the run (and its cost) being recorded.
+        raw = data if data is not None else {"unparsed_text": result.raw_text.replace("\x00", "\ufffd")}
+        if data is not None and schema.has_nul(data):
+            raw = {"unparsed_text": result.raw_text.replace("\x00", "\ufffd")}
         try:
             parsed = schema.parse(data, page_count=len(self.pages))
         except schema.OutputInvalid as exc:
@@ -157,7 +160,17 @@ class Extractor:
         weak = best.invoices is None or any(i.arithmetic_failed for i in best.invoices)
         esc = s.extraction_escalation_model
         if weak and esc and esc != s.extraction_model:
-            second = self.attempt(esc, mode)
+            try:
+                second = self.attempt(esc, mode)
+            except (ProviderFailed, TransientError):
+                # The second opinion failed; keep the first answer (its flags send it to review), unless the
+                # first answer was unusable too, in which case the failure stands.
+                if best.invoices is None:
+                    raise
+                for inv in best.invoices:
+                    inv.flags.append(checks.Flag("ESCALATION_FAILED", None,
+                                                 "A second model could not re-check this invoice"))  # fmt: skip
+                return best
             if second.invoices is not None:
                 best = second
         return best
@@ -230,6 +243,11 @@ def run_extract(
         _fail(db, d, "EXTRACTION_INVALID_OUTPUT",
               "The AI reply could not be used. Try again, or enter this document by hand")  # fmt: skip
         return
+    if not best.invoices:
+        # Not a success: a missed scan and a non-invoice file look the same. A person must check it.
+        _fail(db, d, "NO_INVOICES_FOUND",
+              "No invoice was found in this file. Check it; retry or enter it by hand if it is an invoice")  # fmt: skip
+        return
     for inv in best.invoices:
         _store(db, d, best.run_id, inv)
     d.status, d.failure_code, d.failure_detail = DocumentStatus.EXTRACTED.value, None, None
@@ -241,5 +259,9 @@ def give_up_extract(db: Session, job: Job, error: BaseException) -> None:
     d = _current(db, job, lock=True)
     if d is None:
         return
-    _fail(db, d, "EXTRACTION_UNAVAILABLE",
-          "The AI service could not be reached after several tries. Retry the document later")  # fmt: skip
+    if isinstance(error, TransientError):
+        _fail(db, d, "EXTRACTION_UNAVAILABLE",
+              "The AI service could not be reached after several tries. Retry the document later")  # fmt: skip
+    else:
+        _fail(db, d, "EXTRACTION_ERROR",
+              "This document could not be processed. Retry it, or contact support if it happens again")  # fmt: skip

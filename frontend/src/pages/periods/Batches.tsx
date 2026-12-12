@@ -102,7 +102,7 @@ function BatchDocuments({ batch, canRetry }: { batch: Batch; canRetry: boolean }
                   View
                 </Button>
               )}
-              {d.status !== "rejected" && d.size_bytes != null && (
+              {d.downloadable && (
                 <a
                   className="inline-flex rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
                   href={`/api/v1/documents/${d.id}/content`}

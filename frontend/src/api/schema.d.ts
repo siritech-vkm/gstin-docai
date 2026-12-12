@@ -814,6 +814,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Downloadable
+             * @description The original passed the malware scan and can be downloaded
+             */
+            downloadable: boolean;
             /** Duplicate Of Id */
             duplicate_of_id: string | null;
             /** Failure Code */

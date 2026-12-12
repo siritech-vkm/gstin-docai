@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     extraction_max_pages: int = Field(default=50, ge=1, le=100)
     extraction_max_output_tokens: int = Field(default=64000, ge=4000, le=128000)
     # A page counts as having a usable text layer at this many characters; otherwise pages go as images.
+    extraction_stall_seconds: int = Field(default=300, ge=30)  # longest silence between streamed chunks
+    extraction_call_deadline_seconds: int = Field(default=1200, ge=60)  # longest single model call
     extraction_min_text_chars: int = Field(default=20, ge=1, le=1000)
 
     # --- SMS one-time codes. `disabled`: firms cannot choose SMS. `fake`: kept in memory for tests, never sent,

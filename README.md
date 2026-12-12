@@ -254,6 +254,7 @@ Nothing secret is committed; [`backend/.env.example`](backend/.env.example) hold
 | `EXTRACTION_PROVIDER` | `anthropic` (default) or `fake` (no network, blank answers; refused in production) |
 | `ANTHROPIC_API_KEY` | Optional. Without it the SDK uses `ANTHROPIC_API_KEY` from the process environment or an `ant auth login` profile |
 | `EXTRACTION_MODEL`, `EXTRACTION_ESCALATION_MODEL`, `EXTRACTION_EFFORT` | Model id (default `claude-opus-5-5`), an optional stronger model tried once when the reply fails the schema or arithmetic checks, and effort (default `high`). Pick models with the eval, not by price |
+| `EXTRACTION_STALL_SECONDS`, `EXTRACTION_CALL_DEADLINE_SECONDS` | Longest silence while a reply streams (300 s) and longest single model call (1200 s). The worker renews the job lease meanwhile |
 | `EXTRACTION_MAX_PAGES`, `EXTRACTION_MAX_OUTPUT_TOKENS`, `EXTRACTION_MIN_TEXT_CHARS` | Pages read per file (default 50; larger files fail with "split the file"), output token cap (64,000), text-layer threshold per page (20 characters) |
 
 S3 storage comes with the infrastructure in M6.
@@ -342,8 +343,12 @@ What is covered today:
 - **processing**: encrypted, damaged and oversized PDFs, truncated and mismatched images, decompression
   bombs, EXIF rotation, render timeouts and crashes, tampered storage, malware verdicts, scanner outages
   with backoff and retry
-- **job queue**: SKIP LOCKED with concurrent claimers, lease expiry and takeover, give-up after repeated
-  crashes, stale jobs, RLS for the worker, and a real `python -m app.worker` process including SIGTERM
+- **job queue**: SKIP LOCKED with concurrent claimers, lease expiry and takeover, lease renewal while a long
+  job runs, give-up after repeated crashes, only transient errors retried (a bug or bad data fails at once,
+  stored by type only), stale jobs, RLS for the worker, and a real `python -m app.worker` process including
+  SIGTERM
+- **downloads**: only originals that passed the malware scan; never flagged files, unscanned files or ZIP
+  containers
 - the clamd INSTREAM protocol against a fake clamd. A real ClamAV (`clamav/clamav-debian`) was checked
   locally: clean files pass, the EICAR test file is flagged
 - **extraction**: strict schema parsing, value typing that never repairs (Indian digit grouping, dd/mm

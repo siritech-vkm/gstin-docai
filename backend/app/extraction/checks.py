@@ -24,6 +24,7 @@ from app.extraction.schema import INVOICE_FIELDS, LINE_FIELDS, InvoiceOut
 from app.gst.identifiers import is_valid_gstin, is_valid_gstr1_recipient, normalize
 
 # Formats the prompt asks for. Bounds match the database columns (NUMERIC(15,2), NUMERIC(18,4), NUMERIC(5,2)).
+MONEY_LIMIT = Decimal(10) ** 13  # matches _MONEY and invoices' NUMERIC(15,2)
 _MONEY = re.compile(r"^-?\d{1,13}(\.\d{1,2})?$")
 _PRECISE = re.compile(r"^-?\d{1,14}(\.\d{1,4})?$")
 _RATE = re.compile(r"^\d{1,3}(\.\d{1,2})?$")
@@ -189,9 +190,17 @@ def cross_check_qr(inv: Invoice, qrs: list[EInvoiceQr]) -> None:
         q = getattr(qr, name)
         if q is None or (name in ("supplier_gstin", "recipient_gstin") and q == "URP"):
             continue
-        if name == "total_value" and q != q.quantize(CENT):
-            inv.flags.append(Flag("QR_UNUSABLE", name, f"QR total {q} has more than two decimals"))
-            continue
+        if name == "total_value":
+            # The QR is not signature-checked yet, so anyone can print one: bound it like a typed amount
+            # (13 integer digits fits the database column) before any arithmetic on it.
+            if not q.is_finite() or abs(q) >= MONEY_LIMIT:
+                inv.flags.append(
+                    Flag("QR_UNUSABLE", name, "QR total is outside the range an invoice total can have")
+                )
+                continue
+            if q != q.quantize(CENT):
+                inv.flags.append(Flag("QR_UNUSABLE", name, f"QR total {q} has more than two decimals"))
+                continue
         mine_v = inv.values[name]
         if mine_v is None:
             inv.values[name] = q

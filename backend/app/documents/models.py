@@ -113,3 +113,13 @@ class Document(IdMixin, TimestampMixin, Base):
     uploaded_by: Mapped[uuid.UUID] = mapped_column()
     # Bumped on every retry; part of the job idempotency key.
     version: Mapped[int] = mapped_column(Integer, default=1)
+
+    @property
+    def downloadable(self) -> bool:
+        """Only originals the malware scan passed. Never unscanned files, flagged files or ZIP containers
+        (their entries are scanned and downloadable one by one)."""
+        return (
+            self.storage_key is not None
+            and self.status not in (DocumentStatus.REJECTED.value, DocumentStatus.EXPANDED.value)
+            and bool(self.scan_result and self.scan_result.get("clean") is True)
+        )

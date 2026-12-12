@@ -239,3 +239,43 @@ def test_login_derivation_for_existing_users():
                         ("_x__y@x.in", "x__y")]:  # fmt: skip
         got = m._login_from_email(email)
         assert got == want and pattern.match(got), (email, got)
+
+
+def test_parallel_wrong_passwords_all_count(world, owner):
+    """Lost updates would let a burst of guesses cost a single strike."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    firm = world.firm("acme")
+    uid, login, _ = world.user(firm, "preparer")
+    with ThreadPoolExecutor(5) as pool:
+        codes = list(pool.map(lambda _: _login(world.app, "acme", login, password="Wrong-Password-123")[1]
+                              .status_code, range(5)))  # fmt: skip
+    assert codes == [401] * 5
+    locked = owner.scalar(text("select locked_until is not null from users where id = :u"), {"u": uid})
+    assert locked  # five failures, even in parallel, lock the account
+
+
+def test_sms_only_firm_keeps_phones_on_logins_that_need_2fa(world, owner):
+    firm = world.firm("acme")
+    admin = world.login(firm, "admin", phone=PHONE)  # signs in with the app, then the firm moves to SMS only
+    owner.execute(text("update firms set mfa_method = 'sms' where id = :f"), {"f": firm})
+    owner.commit()
+    body = {"login": "rev1", "email": "r@example.com", "name": "R", "role": "reviewer",
+            "initial_password": "Initial-Strong-Pass-1"}  # fmt: skip
+    r = admin.post(f"{API}/users", json=body)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "PHONE_REQUIRED"
+    assert admin.post(f"{API}/users", json={**body, "phone": PHONE}).status_code == 201
+    me = {u["id"]: u for u in admin.get(f"{API}/users").json()}[str(admin.user_id)]
+    r = admin.patch(f"{API}/users/{admin.user_id}", json={"version": me["version"], "clear_phone": True})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "PHONE_REQUIRED"
+
+
+def test_policy_change_signs_out_sessions_without_a_second_factor(world):
+    firm = world.firm("acme")
+    admin = world.login(firm, "admin")
+    prep = world.login(firm, "preparer")  # optional 2FA, signed in without it
+    assert prep.get(f"{API}/auth/me").status_code == 200
+    r = admin.put(f"{API}/firm/security", json={"mfa_method": "app", "mfa_other_roles": "required"})
+    assert r.status_code == 200
+    assert prep.get(f"{API}/auth/me").status_code == 401
+    assert admin.get(f"{API}/auth/me").status_code == 200
