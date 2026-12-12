@@ -83,6 +83,12 @@ It covers the database schema, API contract, GSTN strategy, security, testing, m
 
 ![Extraction pipeline](docs/images/extraction-pipeline.svg)
 
+Per document: decode any signed e-invoice QR code, then one model call with the page text (every page has
+a text layer) or the page images. The reply must match a strict JSON schema. Values are typed (Decimal,
+date) only when they match an exact format; anything else stays empty with a review flag. Totals are
+checked against the lines and the taxes, and QR values against the printed ones. A mismatch is flagged,
+never corrected. A stronger model can be configured to retry once when the schema or arithmetic fails.
+
 Model confidence only orders the review queue and is never treated as proof. Every extraction attempt is
 stored immutably, including the raw output, model, prompt and schema version, tokens and cost. That way the
 original extracted values can always be compared with the human-corrected ones.
@@ -238,9 +244,13 @@ Nothing secret is committed; [`backend/.env.example`](backend/.env.example) hold
 | `ZIP_MAX_ENTRIES`, `ZIP_MAX_UNCOMPRESSED_MB`, `ZIP_MAX_RATIO` | ZIP limits (defaults 500 files, 500 MB, ratio 100) |
 | `MAX_PAGES_PER_DOCUMENT`, `RENDER_LONG_EDGE_PX`, `RENDER_TIMEOUT_SECONDS` | Page preparation (defaults 100 pages, 2000 px, 120 s) |
 | `JOB_LEASE_SECONDS`, `WORKER_POLL_SECONDS` | Job queue lease and idle poll interval (defaults 600 s, 1 s) |
+| `WORKER_KINDS` | Comma-separated job kinds one worker runs (default: all). Lets extraction workers (`document.extract`) scale separately from preparation workers (`document.prepare`) |
+| `EXTRACTION_PROVIDER` | `anthropic` (default) or `fake` (no network, blank answers; refused in production) |
+| `ANTHROPIC_API_KEY` | Optional. Without it the SDK uses `ANTHROPIC_API_KEY` from the process environment or an `ant auth login` profile |
+| `EXTRACTION_MODEL`, `EXTRACTION_ESCALATION_MODEL`, `EXTRACTION_EFFORT` | Model id (default `claude-opus-5-5`), an optional stronger model tried once when the reply fails the schema or arithmetic checks, and effort (default `high`). Pick models with the eval, not by price |
+| `EXTRACTION_MAX_PAGES`, `EXTRACTION_MAX_OUTPUT_TOKENS`, `EXTRACTION_MIN_TEXT_CHARS` | Pages read per file (default 50; larger files fail with "split the file"), output token cap (64,000), text-layer threshold per page (20 characters) |
 
-Coming in M3 part 2: the extraction provider and model tiers, and the Anthropic API key. S3 storage comes
-with the infrastructure in M6.
+S3 storage comes with the infrastructure in M6.
 
 ### Deployment
 
@@ -314,9 +324,30 @@ What is covered today:
   with backoff and retry
 - **job queue**: SKIP LOCKED with concurrent claimers, lease expiry and takeover, give-up after repeated
   crashes, stale jobs, RLS for the worker, and a real `python -m app.worker` process including SIGTERM
-- the clamd INSTREAM protocol against a fake clamd. A real ClamAV has not been run in CI or locally yet
+- the clamd INSTREAM protocol against a fake clamd. A real ClamAV (`clamav/clamav-debian`) was checked
+  locally: clean files pass, the EICAR test file is flagged
+- **extraction**: strict schema parsing, value typing that never repairs (Indian digit grouping, dd/mm
+  dates, out-of-range numbers all become empty plus a flag), arithmetic flags, e-invoice QR decoding and
+  cross-checks, text-or-images choice, escalation, refusals, outages with backoff, stale jobs, immutable
+  runs and usage, exact Decimal cost, and the Anthropic request shape and error mapping with a stubbed client
 
-Planned: golden-file tests for GSTR-1 JSON, an extraction accuracy eval set and Playwright end-to-end tests. One step is manual by nature: importing the output into the GSTN offline tool.
+### Extraction eval
+
+`backend/evals/` generates synthetic invoices with known answers (digital PDFs, noisy scans, phone-style
+photos, two invoices in one file, e-invoices with a QR code, credit notes) and reports field-level
+precision and recall, plus cost per document, for each model:
+
+```bash
+cd backend
+uv run python -m evals.run --provider fake --per-kind 1          # free: checks the harness
+ant auth login   # or set ANTHROPIC_API_KEY
+uv run python -m evals.run --models claude-haiku-5-5,claude-sonnet-5-5,claude-opus-5-5 --per-kind 10 --yes-spend
+```
+
+Paid runs need `--yes-spend`. Synthetic invoices show relative accuracy between models; real accuracy
+needs the CA firm's sample invoices.
+
+Planned: golden-file tests for GSTR-1 JSON and Playwright end-to-end tests. One step is manual by nature: importing the output into the GSTN offline tool.
 It is recorded per schema version, not skipped.
 
 ## Roadmap
@@ -326,7 +357,7 @@ It is recorded per schema version, not skipped.
 | M0 | Architecture and decisions | ✅ done |
 | M1 | GSTN spike: official schema and JSON spec (offline-tool import check deferred) | ✅ done |
 | M2 | Foundation: auth, RBAC, tenancy plus RLS, clients, registrations, periods, audit, SPA, CI | ✅ done |
-| **M3** | **Part 1 (v0.4.0):** upload, ZIP intake, dedupe, malware scan, job queue, worker, page preparation, upload UI. **Part 2:** extraction, cost tracking, eval set | 🔄 part 1 in review |
+| M3 | **Part 1 (v0.4.0):** upload, ZIP intake, dedupe, malware scan, job queue, worker, page preparation, upload UI. **Part 2 (v0.4.1):** extraction (QR, text or images, Claude structured output, deterministic checks), cost tracking, eval harness | ✅ done |
 | M4 | Classification, validation engine, review UI, maker-checker | ⏳ |
 | M5 | GSTR-1 output from approved data, reports | ⏳ |
 | M6 | Production infrastructure, backups, monitoring, UAT and a parallel filing run | ⏳ |

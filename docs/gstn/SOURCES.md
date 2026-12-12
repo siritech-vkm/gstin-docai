@@ -65,6 +65,27 @@ Known defects in GSTN's own files:
 The tool hard-codes the switch as `HSN_BIFURCATION_START_DATE = "052025"` (`returnStructure.js` L1531 and
 others).
 
+## S5 — E-invoice signed QR code (IRP)
+
+| Item | Value |
+|---|---|
+| URL | https://einv-apisandbox.nic.in/version1.03/generate-irn.html (IRP sandbox, Generate IRN API) |
+| Retrieved | 2026-12-12, through a web reader. The page is HTML that changes without versioning, so no sha256 is recorded |
+| Used by | `backend/app/extraction/qr.py` |
+
+What the page says: the response field `SignedQRCode` is "Complete QR- Code data digitally signed using JSON
+Web Token(JWT) and JSON Web Signature (JWS) with "SHA256RSA" algorithm". `DocDtls.Typ` is one of INV, CRN,
+DBN; `DocDtls.Dt` is dd/MM/yyyy.
+
+What we derived (not stated in prose): decoding the page's sample `SignedQRCode` gives a JWT whose payload
+is `{"data": "<JSON string>", "iss": "NIC"}`, and the data object has SellerGstin, BuyerGstin, DocNo,
+DocTyp, DocDt, TotInvVal (a number), ItemCnt, MainHsnCode and Irn.
+
+Not obtained: a field-by-field QR specification, and **NIC's public key for verifying the signature**. The
+sandbox key sits behind the developer login (release notes, 23/02/2023), and no official page publishes the
+production key. Until one is sourced, QR values are cross-check evidence marked `signature_verified: false`,
+never authority.
+
 ## Not obtained
 
 - **GSTN API portal "GSTR1 – Save" schema** (developer.gst.gov.in). Automated access is blocked by a bot

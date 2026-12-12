@@ -89,6 +89,14 @@
       },
       "BatchOut": {
         "properties": {
+          "ai_cost_complete": {
+            "title": "Ai Cost Complete",
+            "type": "boolean"
+          },
+          "ai_cost_usd": {
+            "title": "Ai Cost Usd",
+            "type": "string"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -130,7 +138,9 @@
           "total_bytes",
           "created_by",
           "created_at",
-          "counts"
+          "counts",
+          "ai_cost_usd",
+          "ai_cost_complete"
         ],
         "title": "BatchOut",
         "type": "object"
@@ -590,10 +600,12 @@
         "type": "object"
       },
       "DocumentStatus": {
-        "description": "Architecture doc \u00a72 state machine. M3 part 1 stops at `queued` (ready for extraction).",
+        "description": "Architecture doc \u00a72 state machine. M4 adds the review states after `extracted`.",
         "enum": [
           "uploaded",
           "queued",
+          "processing",
+          "extracted",
           "failed",
           "rejected",
           "duplicate",
@@ -611,6 +623,43 @@
         "title": "EinvoicePolicy",
         "type": "string"
       },
+      "EvidenceOut": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "quote",
+          "source"
+        ],
+        "title": "EvidenceOut",
+        "type": "object"
+      },
       "FilingFrequency": {
         "enum": [
           "monthly",
@@ -618,6 +667,43 @@
         ],
         "title": "FilingFrequency",
         "type": "string"
+      },
+      "FlagOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          }
+        },
+        "required": [
+          "code",
+          "field",
+          "detail"
+        ],
+        "title": "FlagOut",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -630,6 +716,525 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InvoiceOut": {
+        "description": "Values as extracted, unreviewed. Money is a decimal string in JSON, never a float.",
+        "properties": {
+          "cess": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cess"
+          },
+          "cgst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cgst"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "doc_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Date"
+          },
+          "doc_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Number"
+          },
+          "doc_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Type"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "field_confidence": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Confidence",
+            "type": "object"
+          },
+          "field_evidence": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "title": "Field Evidence",
+            "type": "object"
+          },
+          "first_page": {
+            "title": "First Page",
+            "type": "integer"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagOut"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "igst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Igst"
+          },
+          "irn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irn"
+          },
+          "last_page": {
+            "title": "Last Page",
+            "type": "integer"
+          },
+          "line_items": {
+            "items": {
+              "$ref": "#/components/schemas/LineItemOut"
+            },
+            "title": "Line Items",
+            "type": "array"
+          },
+          "original_doc_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Doc Date"
+          },
+          "original_doc_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Doc Number"
+          },
+          "place_of_supply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Of Supply"
+          },
+          "port_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port Code"
+          },
+          "qr_present": {
+            "title": "Qr Present",
+            "type": "boolean"
+          },
+          "recipient_gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Gstin"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "reverse_charge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Charge"
+          },
+          "review_status": {
+            "title": "Review Status",
+            "type": "string"
+          },
+          "round_off": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Off"
+          },
+          "sgst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sgst"
+          },
+          "shipping_bill_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipping Bill Date"
+          },
+          "shipping_bill_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shipping Bill Number"
+          },
+          "supplier_gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Gstin"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          },
+          "taxable_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable Value"
+          },
+          "total_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Value"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "first_page",
+          "last_page",
+          "doc_type",
+          "doc_number",
+          "doc_date",
+          "supplier_gstin",
+          "supplier_name",
+          "recipient_gstin",
+          "recipient_name",
+          "place_of_supply",
+          "reverse_charge",
+          "irn",
+          "currency",
+          "taxable_value",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess",
+          "round_off",
+          "total_value",
+          "original_doc_number",
+          "original_doc_date",
+          "shipping_bill_number",
+          "shipping_bill_date",
+          "port_code",
+          "field_confidence",
+          "field_evidence",
+          "flags",
+          "qr_present",
+          "review_status",
+          "version",
+          "line_items"
+        ],
+        "title": "InvoiceOut",
+        "type": "object"
+      },
+      "LineItemOut": {
+        "properties": {
+          "cess": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cess"
+          },
+          "cgst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cgst"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "gst_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gst Rate"
+          },
+          "hsn_sac": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hsn Sac"
+          },
+          "igst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Igst"
+          },
+          "line_no": {
+            "title": "Line No",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "sgst": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sgst"
+          },
+          "taxable_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxable Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "line_no",
+          "page",
+          "confidence",
+          "description",
+          "hsn_sac",
+          "quantity",
+          "unit",
+          "unit_price",
+          "taxable_value",
+          "gst_rate",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess"
+        ],
+        "title": "LineItemOut",
         "type": "object"
       },
       "LoginIn": {
@@ -1244,7 +1849,7 @@
   },
   "info": {
     "title": "gstin-docai API",
-    "version": "0.4.0"
+    "version": "0.4.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2061,6 +2666,54 @@
           }
         },
         "summary": "Document Content",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/invoices": {
+      "get": {
+        "description": "Invoices extracted from the document, in page order. Empty until the document is `extracted`.",
+        "operationId": "document_invoices_api_v1_documents__document_id__invoices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceOut"
+                  },
+                  "title": "Response Document Invoices Api V1 Documents  Document Id  Invoices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Invoices",
         "tags": [
           "documents"
         ]

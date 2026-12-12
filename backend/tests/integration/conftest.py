@@ -67,7 +67,7 @@ def database() -> Iterator[None]:
 
     os.environ.update(
         ENV="test", DATABASE_URL=APP_URL, DATABASE_MIGRATION_URL=OWNER_URL,
-        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false", SCANNER="disabled",
+        MFA_ENCRYPTION_KEY=MFA_KEY, COOKIE_SECURE="false", SCANNER="disabled", EXTRACTION_PROVIDER="fake",
         STORAGE_DIR=tempfile.mkdtemp(prefix="gstin-test-storage-"),
     )  # fmt: skip
     reset_caches()
@@ -78,15 +78,17 @@ def database() -> Iterator[None]:
 
 
 def reset_caches() -> None:
-    """Settings, engine, storage and scanner are cached; clear them after changing the environment."""
+    """Settings, engine, storage, scanner and provider are cached; clear them after changing the environment."""
     from app.core import config, db
     from app.documents import scanner, storage
+    from app.extraction import provider
 
     config.get_settings.cache_clear()
     db.engine.cache_clear()
     db._factory.cache_clear()
     storage.get_storage.cache_clear()
     scanner.get_scanner.cache_clear()
+    provider.get_provider.cache_clear()
 
 
 @pytest.fixture
@@ -103,7 +105,7 @@ def _clean(owner: Session) -> None:
     owner.execute(
         text(
             "TRUNCATE firms, users, sessions, clients, gst_registrations, return_periods, audit_events,"
-            " upload_batches, documents, jobs"
+            " upload_batches, documents, jobs, extraction_runs, ai_usage, invoices, invoice_line_items"
         )
     )
     owner.commit()

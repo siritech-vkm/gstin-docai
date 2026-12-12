@@ -1,7 +1,8 @@
 """Background processing of a document: malware scan, then page preparation (architecture doc §6.1).
 
-One job kind, `document.prepare`, takes a document from `uploaded` to `queued` (ready for
-extraction), or to `rejected` (malware) or `failed` (encrypted, damaged, too many pages...).
+One job kind, `document.prepare`, takes a document from `uploaded` to `queued` and enqueues
+`document.extract` (app/extraction/pipeline.py) in the same transaction. Or it ends in `rejected` (malware)
+or `failed` (encrypted, damaged, too many pages...).
 
 The job does its slow work without holding row locks, then locks the document and re-checks that it is
 still the same attempt (`status` and `version`) before writing. A stale or duplicate job is a no-op.
@@ -26,6 +27,7 @@ from app.documents import render as render_script
 from app.documents.models import Document, DocumentStatus
 from app.documents.scanner import Scanner, ScannerUnavailable
 from app.documents.storage import Storage, download, key_for
+from app.extraction.pipeline import enqueue_extract
 from app.jobs import service as jobs
 from app.jobs.models import Job
 
@@ -171,6 +173,7 @@ def run_prepare(db: Session, job: Job, *, settings: Settings, storage: Storage, 
     d.pages = render.pages
     d.page_count = len(render.pages)
     _finish(db, d, DocumentStatus.QUEUED)
+    enqueue_extract(db, d)
 
 
 def give_up_prepare(db: Session, job: Job, error: BaseException) -> None:

@@ -19,6 +19,7 @@ from app.core.ids import uuid7
 from app.documents import intake, pipeline
 from app.documents.models import RETRYABLE, Document, DocumentStatus, UploadBatch
 from app.documents.storage import Storage, StorageError, key_for
+from app.extraction.pipeline import enqueue_extract
 from app.identity.service import Principal
 
 log = logging.getLogger(__name__)
@@ -266,11 +267,17 @@ def retry(db: Session, p: Principal, document_id: uuid.UUID) -> Document:
     if DocumentStatus(d.status) not in RETRYABLE or d.storage_key is None:
         raise conflict("DOCUMENT_NOT_RETRYABLE", "Only failed or duplicate documents can be retried")
     before = d.status
-    d.status = DocumentStatus.UPLOADED.value
     d.failure_code = d.failure_detail = None
     d.version += 1
+    # Pages are set only once preparation succeeded: a failure after that point (extraction) skips
+    # straight back to extraction instead of scanning and rendering again.
+    prepared = before == DocumentStatus.FAILED.value and d.pages is not None
+    d.status = (DocumentStatus.QUEUED if prepared else DocumentStatus.UPLOADED).value
     db.flush()
-    pipeline.enqueue_prepare(db, d)
+    if prepared:
+        enqueue_extract(db, d)
+    else:
+        pipeline.enqueue_prepare(db, d)
     audit.record(db, firm_id=p.firm_id, actor_user_id=p.user_id, action="document.retried",
                  entity_type="document", entity_id=d.id, meta={"from_status": before})  # fmt: skip
     db.commit()

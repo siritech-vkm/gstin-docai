@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.documents import pipeline
 from app.documents import scanner as scanner_mod
+from app.documents.pipeline import KIND_PREPARE
 from app.documents.scanner import ScannerUnavailable, ScanResult
 from app.worker import default_handlers, new_worker_id, run_once
 from tests import docs
@@ -17,9 +18,13 @@ API = "/api/v1"
 PDF = "application/pdf"
 
 
-def drain(limit: int = 1000) -> int:
-    """Run the worker until the queue has nothing runnable. Returns the number of jobs run."""
-    worker, handlers, n = new_worker_id(), default_handlers(), 0
+def drain(limit: int = 1000, kinds: tuple[str, ...] = (KIND_PREPARE,)) -> int:
+    """Run the worker until nothing runnable of `kinds` is left. Returns the number of jobs run.
+
+    Intake tests run only page preparation; extraction has its own tests (test_extraction.py).
+    """
+    worker, n = new_worker_id(), 0
+    handlers = {k: h for k, h in default_handlers().items() if k in kinds}
     while run_once(worker, handlers):
         n += 1
         assert n < limit, "queue did not drain"
@@ -98,7 +103,8 @@ def test_upload_pdf_then_worker_prepares_pages(preparer, batch, owner):
     actions = owner.scalars(text("select action from audit_events order by id")).all()
     for a in ("batch.created", "document.uploaded", "document.prepared", "document.downloaded"):
         assert a in actions
-    assert owner.scalar(text("select status from jobs")) == "succeeded"
+    assert owner.scalar(text("select status from jobs where kind = 'document.prepare'")) == "succeeded"
+    assert owner.scalar(text("select status from jobs where kind = 'document.extract'")) == "queued"
 
     b = preparer.get(f"{API}/batches/{batch['id']}").json()
     assert b["counts"] == {"queued": 1} and b["total_bytes"] == len(data)
@@ -314,7 +320,9 @@ def test_encrypted_and_corrupt_pdfs_fail_with_clear_codes(preparer, batch, owner
     )
     assert doc(preparer, bad["id"])["failure_code"] == "PDF_CORRUPT"
     # A permanent processing outcome is a successful job: no pointless retries.
-    assert set(owner.scalars(text("select status from jobs")).all()) == {"succeeded"}
+    assert set(owner.scalars(text("select status from jobs where kind = 'document.prepare'")).all()) == {
+        "succeeded"
+    }
 
 
 class FlagEverything:

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -48,3 +49,6 @@ class BatchOut(BaseModel):
     created_at: datetime
     # Document counts by status. ZIP containers are not counted.
     counts: dict[DocumentStatus, int]
+    # AI cost of the batch so far, in USD. `ai_cost_complete` is false when a model had no known price.
+    ai_cost_usd: Decimal
+    ai_cost_complete: bool

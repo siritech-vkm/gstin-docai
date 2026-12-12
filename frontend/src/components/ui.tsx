@@ -147,11 +147,13 @@ export function Modal({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   if (!open) return null;
   return (
@@ -160,7 +162,7 @@ export function Modal({
       className="fixed inset-0 z-50 m-0 flex h-full w-full items-start justify-center bg-slate-900/40 p-4 pt-24"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
-      <div className="w-full max-w-lg rounded-lg bg-white shadow-xl ring-1 ring-slate-200">
+      <div className={`w-full ${wide ? "max-w-6xl" : "max-w-lg"} rounded-lg bg-white shadow-xl ring-1 ring-slate-200`}>
         <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>
           <Button variant="ghost" onClick={onClose} aria-label="Close">
