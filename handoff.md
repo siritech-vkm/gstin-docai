@@ -2,11 +2,21 @@
 
 ## Session summary (2026-12-12, third session)
 
+- **State:** `main` is at `51bb936`, `VERSION` is 0.4.4. No open PRs. Only `main` exists, locally and on GitHub.
 - **Merged to main, each after green CI:**
   - PR #7, **v0.4.1**: M3 part 2. AI extraction, cost tracking and the eval harness.
   - PR #8, **v0.4.2**: firm dashboard, client search (now including GSTIN), light/dark theme, and a footer with the build number.
   - PR #9, **v0.4.3**: login names per firm, the firm 2FA policy, SMS codes (sender pending), the platform super-admin, and `created_by`.
-- **PR v0.4.4** (`review/hardening`): 13 fixes from a whole-codebase review. See architecture decision 20.
+  - PR #10, **v0.4.4**: fixes from a whole-codebase review. 13 findings: 12 fixed, and the composition-vs-GSTR-1 question
+    became CA question 2.6. See architecture decision 20.
+    - Job leases are renewed while a job runs, and each model call has a wall-clock deadline.
+    - Only network-type errors are retried.
+    - Only files that scanned clean can be downloaded.
+    - The engine hides SQL parameters in logs.
+    - Password guesses lock the user row, so parallel guesses all count.
+    - A file with no invoice found needs attention.
+    - NUL bytes and out-of-range QR totals are rejected.
+- **Last full run:** 263 passed. Ruff and the frontend typecheck, lint and build were clean.
 - **Milestones:** M0 to M3 are done. M4 is next: classification, the validation engine, the review UI, and maker-checker.
 
 Standing rules are in [`CLAUDE.md`](CLAUDE.md). Design decisions 15–19 in §12.1 of
@@ -36,6 +46,8 @@ Standing rules are in [`CLAUDE.md`](CLAUDE.md). Design decisions 15–19 in §12
    extraction for files over 50 pages.
 5. The UI for v0.4.2 and v0.4.3 was type-checked, linted and built, but **not clicked through in a browser**.
 6. Retention for finished jobs.
+7. **CA answers:** question 2.6 (block composition clients from GSTR-1 periods?) and the earlier open questions in
+   `docs/questions-to-ca.md`.
 
 ## Useful commands
 
