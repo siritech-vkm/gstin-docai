@@ -2,7 +2,7 @@
 
 ## Session summary (2026-12-12, third session)
 
-- **State:** `main` is at `51bb936`, `VERSION` is 0.4.4. No open PRs. Only `main` exists, locally and on GitHub.
+- **State:** `VERSION` is 0.4.6 after the status update. No open PRs. Only `main` exists, locally and on GitHub.
 - **Merged to main, each after green CI:**
   - PR #7, **v0.4.1**: M3 part 2. AI extraction, cost tracking and the eval harness.
   - PR #8, **v0.4.2**: firm dashboard, client search (now including GSTIN), light/dark theme, and a footer with the build number.
@@ -17,10 +17,46 @@
     - A file with no invoice found needs attention.
     - NUL bytes and out-of-range QR totals are rejected.
 - **Last full run:** 263 passed. Ruff and the frontend typecheck, lint and build were clean.
-- **Milestones:** M0 to M3 are done. M4 is next: classification, the validation engine, the review UI, and maker-checker.
+- **Milestones:** see the status table below. An earlier version of this file said "M0 to M3 are done"; that was
+  wrong for M1, whose generator, Excel output and offline-tool acceptance were never built.
 
 Standing rules are in [`CLAUDE.md`](CLAUDE.md). Design decisions 15–19 in §12.1 of
 [`docs/architecture/phase-1-architecture.md`](docs/architecture/phase-1-architecture.md) record this session.
+
+## Status (2026-12-14): about 45% of Phase 1
+
+Update this table every session so progress can be compared over time. Percentages are estimates, not
+measurements. The overall figure weights the milestones by rough share of the work: M0 5, M1 15, M2 20, M3 20, M4 20,
+M5 10, M6 10.
+
+| Milestone | Done | Status |
+|---|---|---|
+| M0: plan and sign-off | ~80% | Architecture and decisions are recorded. Many CA questions are unanswered (e-invoicing, QRMP, sample documents, 2.6). |
+| M1: GSTN output spike | ~40% | Sources (SOURCES.md), the GSTR-1 JSON spec and GSTIN/state-code checks are done, and the `ReturnFormat` seam exists. **Not built:** the GSTR-1 compiler, the Excel template output, and the offline-tool acceptance by a firm employee (`docs/gstn/acceptance/` does not exist). That acceptance is the exit criterion. |
+| M2: foundation | 100% | Exit criteria met: the tenancy suite passes, and login → client → period works. |
+| M3: intake and extraction | ~85% | All built. Gaps: the eval has run only with the fake provider, the 100-document batch exit check has not been run, and the SNS sender is missing. |
+| M4: validate and review | 0% | Classification, rule engine, review UI, corrections, preparer → reviewer approval. |
+| M5: output and reports | 0% | Wire the compiler to approved data, download history, Excel reports. |
+| M6: production | ~0% | Only production guards in settings. Terraform, backups, monitoring, ZAP, UAT remain. |
+
+**Recommended next:** the M1 GSTR-1 compiler and offline-tool acceptance (highest risk, and behind plan), then M4.
+
+### PR log
+
+| PR | Version | Content |
+|---|---|---|
+| #1 | v0.1.1 | Phase 1 decisions, questions for the CA |
+| #2 | v0.1.2 | README with architecture diagrams and setup |
+| #3 | v0.2.0 | GSTN sources, identifiers, format adapter seam |
+| #4 | v0.2.1 | GSTR-1 upload JSON spec from offline tool V3.2.4 |
+| #5 | v0.3.0 | M2: auth, MFA, RBAC, RLS tenancy, clients, audit, SPA, CI |
+| #6 | v0.4.0 | M3 part 1: upload, job queue, worker, scan seam, page preparation, upload UI |
+| #7 | v0.4.1 | M3 part 2: extraction, QR decode, cost tracking, eval harness |
+| #8 | v0.4.2 | Dashboard, client search, light/dark theme, build footer |
+| #9 | v0.4.3 | Per-firm logins, firm 2FA policy, SMS codes, platform super-admin, `created_by` |
+| #10 | v0.4.4 | Whole-codebase review fixes |
+| #11 | v0.4.5 | Handoff update |
+| #12 | v0.4.6 | Corrected milestone status (this table) |
 
 ## Decisions with the owner (2026-12-12)
 
