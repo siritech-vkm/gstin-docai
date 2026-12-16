@@ -206,11 +206,13 @@ They haven't been converted to INR, because the exchange rate changes.
 | # | Phase | Work | Exit check |
 |---|---|---|---|
 | 0 | Confirm the unknowns (½ day) | See §6. Install Claude Code in the desktop app and a test plugin on the owner's machine | Each unknown has an answer, a source, or a decision |
-| 1 | Skill v0.1 (3–4 days) | Package `gstr1kit` with the modules moved from §3.5: scan, lock, manifest, prepare, extract (sync and batch), check, the review page, the exception workbook, the run log. Skill `gstr1-prepare` with plain steps for staff | Passes on 200 synthetic documents (the real mix: photos, WhatsApp-quality images, handwriting, digital PDFs) on the owner's Max seat with the owner's API credit. Cost and time per document recorded |
-| 2 | GSTR-1 compiler (M1, alongside phase 1, 3–5 days) | Classification into sections and the GSTR-1 JSON per offline tool V3.2.4, with HSN summary and document summary. Section rules each cite SOURCES.md | A firm employee imports our synthetic JSON into the offline tool without errors (the M1 exit criterion) |
-| 3 | Dashboard (1 day) | Skill `gstr1-dashboard` | It reads the pilot's run logs and shows the numbers that `runlog.jsonl` holds |
-| 4 | Pilot week with the firm | 2–3 staff, a few real client-months, from their sample folders | See §7 |
-| 5 | Tally (after the sample) | Ledger mapping per client, then voucher export in the format their Tally version imports | Their Tally imports one month's vouchers without manual fixes |
+| 1 | Skill v0.1 (4½ days) | Package `gstr1kit` with the modules moved from §3.5: scan, lock, manifest, prepare, extract (sync and batch), check, the review page, the exception workbook, the run log. Skill `gstr1-prepare` with plain steps for staff | Passes on 200 synthetic documents (the real mix: photos, WhatsApp-quality images, handwriting, digital PDFs) on the owner's Max seat with the owner's API credit. Cost and time per document recorded |
+| 2 | GSTR-1 rules and compiler (M1, 3 days) | Classification into sections and the GSTR-1 JSON per offline tool V3.2.4, with HSN summary and document summary. Section rules each cite SOURCES.md | A firm employee imports our synthetic JSON into the offline tool without errors (the M1 exit criterion) |
+| 3 | Dashboard (½ day) | Skill `gstr1-dashboard` | It reads the pilot's run logs and shows the numbers that `runlog.jsonl` holds |
+| 4 | Pilot week with the firm (1½ days of fixes) | 2–3 staff, a few real client-months, from their sample folders | See §7 |
+| 5 | Tally (2 days, after the sample) | Ledger mapping per client, then voucher export in the format their Tally version imports | Their Tally imports one month's vouchers without manual fixes |
+
+**Total: about 10½ working days to a pilot-ready GSTR-1 skill, plus 2 for Tally.** That assumes one senior engineer using Claude Code throughout. Elapsed time is about 3 weeks, set by the firm's samples, the offline-tool test and the pilot week. The one real risk to this estimate is GSTR-1 edge cases: offline-tool rejection rounds on B2CL, the HSN split and credit or debit notes.
 
 The decision gate is after phase 4: go, change models, or stop. Write the outcome into the architecture doc as decision 21.
 
