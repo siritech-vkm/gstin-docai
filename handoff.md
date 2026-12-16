@@ -1,5 +1,21 @@
 # Handoff
 
+## 2026-12-16: new direction, the SaaS is paused
+
+- The firm's main concerns are the recurring AWS cost and the cost of finishing the build.
+- They already pay for Claude Max seats, and $100/month of API credit is going unused.
+- The owner chose to pilot a **Claude Code skill** instead. It runs on the staff's Windows laptops against their
+  existing Google Drive folders, with no server.
+- The plan, cost table and phases are in [`gstin-claude-skill/PLAN.md`](gstin-claude-skill/PLAN.md). `VERSION` is
+  0.5.0.
+- `backend/` and `frontend/` are frozen, not deleted. Their pure modules (GST identifiers, extraction schema, checks,
+  QR, pricing, rendering) move into the skill.
+- Volume is now **5k–10k documents a month and growing**, not the 2,000 the architecture doc assumes.
+- **Next:** phase 0 of the plan, then skill v0.1 and the GSTR-1 compiler in parallel.
+
+Everything below describes the SaaS as of 2026-12-14.
+
+
 ## Session summary (2026-12-12, third session)
 
 - **State:** `VERSION` is 0.4.6 after the status update. No open PRs. Only `main` exists, locally and on GitHub.
