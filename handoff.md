@@ -2,16 +2,66 @@
 
 ## 2026-12-16: new direction, the SaaS is paused
 
+**State:** branch `plan/claude-skill-pilot`, PR #13 (v0.5.0), not merged yet. `VERSION` is 0.5.0. Documents only; no
+code has changed.
+
+### Why we changed direction
+
 - The firm's main concerns are the recurring AWS cost and the cost of finishing the build.
 - They already pay for Claude Max seats, and $100/month of API credit is going unused.
-- The owner chose to pilot a **Claude Code skill** instead. It runs on the staff's Windows laptops against their
+- The owner chose to pilot a **Claude Code skill** instead. It runs on the staff's **Windows** laptops against their
   existing Google Drive folders, with no server.
-- The plan, cost table and phases are in [`gstin-claude-skill/PLAN.md`](gstin-claude-skill/PLAN.md). `VERSION` is
-  0.5.0.
 - `backend/` and `frontend/` are frozen, not deleted. Their pure modules (GST identifiers, extraction schema, checks,
   QR, pricing, rendering) move into the skill.
-- Volume is now **5k–10k documents a month and growing**, not the 2,000 the architecture doc assumes.
-- **Next:** phase 0 of the plan, then skill v0.1 and the GSTR-1 compiler in parallel.
+
+### What this session produced
+
+- [`gstin-claude-skill/PLAN.md`](gstin-claude-skill/PLAN.md): the design, folder layout, the Windows notes (§3.6), the
+  cost model, phases, open items and how the pilot is judged.
+- [`gstin-claude-skill/docs/approach.docx`](gstin-claude-skill/docs/approach.docx): the approach document the owner
+  discusses with the firm. It covers how the models are used, cost, effort, risks, what the firm must provide, and the
+  comparison with the web app. The owner's working copy is in `~/Documents`.
+
+### Decisions with the owner
+
+- **Pilot on the owner's own Max seat.** The firm provides sample folders.
+- **Models:**
+  - Haiku 5.5 reads every document.
+  - Sonnet 5.5 rereads a document only when the deterministic checks fail.
+  - Opus 5.5 is a pilot-only comparison on a hand-checked set of about 50 documents.
+  - Accuracy on that hand-checked set decides the final choice, not price.
+- **Extraction is an API script, not Claude Code.** The $100 Max API credit does not cover Claude Code (per the
+  docs). Invoice images never pass through the chat.
+- **Owner dashboard:** a second skill builds a single static HTML file from each client-month's `runlog.jsonl`.
+- **Output:** in the client's folder, under `_gstr1/out/`. Tally comes after their sample export.
+
+### Facts and estimates
+
+- **Volume is 5k–10k documents a month and growing**, not the 2,000 the architecture doc assumes.
+- **API cost at 10,000 documents a month** is about $48 at 15% escalation and $83 at 30%. Both are inside the $100
+  credit. The full table is in PLAN.md §4.2, using prices read on 2026-12-16.
+- **Effort**, which the owner asked to keep tight: one senior engineer using Claude Code.
+  - About **10½ working days** to a pilot-ready GSTR-1 skill, **plus 2 days for Tally**.
+  - About **3 weeks elapsed**.
+  - The one real risk to the estimate is getting the GST offline tool to accept the JSON: B2CL, the HSN split and
+    credit/debit notes. **Don't inflate these figures. The owner has been burnt by generous estimates.**
+
+### Open items, highest first
+
+1. **Phase 0 checks:**
+   - Can the Claude desktop app's Code mode install a plugin on Windows?
+   - What does Claude Code need on Windows (for example, Git for Windows)?
+2. **From the firm:**
+   - Sample folders.
+   - Written consent: to send client invoices to the API, and for the owner's account to process the samples.
+   - Someone to run the offline-tool test.
+   - Their Tally version and a sample export.
+3. **Render sandbox on Windows** has no CPU or memory limits (`backend/app/documents/render.py:31`). Decide in phase 1.
+   The recommendation is to accept it, for files from the firm's own clients.
+4. **Architecture decision 21** (the pivot, the volume, and the extraction-through-API split) is recorded after the
+   pilot's go/no-go.
+
+**Next:** merge PR #13, then phase 0, then skill v0.1 and the GSTR-1 rules and compiler.
 
 Everything below describes the SaaS as of 2026-12-14.
 
